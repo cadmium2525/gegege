@@ -10,9 +10,9 @@
 
 export const N = 21;
 export const STRIPS = [
-  '7PLSPBCLPSL7PLSPBCLMP', // 左
-  '7LPSLPBLPSLP7LPCMLPSB', // 中
-  '7PLSPLBPLCPL7SPLMPLSB', // 右
+  'PLBPLSPL7CMPLLBSPL7CP', // 左：7 のすぐ下にチェリー、3 コマ上にスイカ
+  'BLPCMLPPS7LPBS7LPLCLP', // 中：7 のすぐ上にスイカ
+  '7LPCLPSLSP7LMPBLBLPSP', // 右：7 の 2 コマ上にスイカ
 ].map((s) => s.split(''));
 
 // 図柄：7 赤7 / B BAR / L ベル / P リプレイ / S スイカ / C チェリー / M 彗星（ビタ押しの目印）
@@ -32,8 +32,20 @@ export const ROLES = {
   CHANCE: { pat: ['S', 'S', 'L'], label: 'チャンス目' },
   BIG: { pat: ['7', '7', '7'], label: 'BIG' },
   REG: { pat: ['B', 'B', 'B'], label: 'REG' },
+  // リーチ目（払い出しなし・中段だけ）：ボーナス成立中にしか出ない形。成立していなければ停止制御が必ず避ける
+  RM_7A: { pat: ['7', '7', null], lines: [0], rm: '7', label: '7テンパイハズレ' },
+  RM_7B: { pat: ['7', null, '7'], lines: [0], rm: '7', label: '7テンパイハズレ' },
+  RM_7C: { pat: [null, '7', '7'], lines: [0], rm: '7', label: '7テンパイハズレ' },
+  RM_BA: { pat: ['B', 'B', null], lines: [0], rm: 'B', label: 'BARテンパイハズレ' },
+  RM_BB: { pat: ['B', null, 'B'], lines: [0], rm: 'B', label: 'BARテンパイハズレ' },
+  RM_BC: { pat: [null, 'B', 'B'], lines: [0], rm: 'B', label: 'BARテンパイハズレ' },
+  RM_ML: { pat: ['M', null, null], lines: [0], rm: 'M', label: '中段彗星' },
+  RM_MC: { pat: [null, 'M', null], lines: [0], rm: 'M', label: '中段彗星' },
+  RM_MR: { pat: [null, null, 'M'], lines: [0], rm: 'M', label: '中段彗星' },
 };
 const ROLE_NAMES = Object.keys(ROLES);
+export const RM_NAMES = ROLE_NAMES.filter((n) => ROLES[n].rm);
+const RM_M = ['RM_ML', 'RM_MC', 'RM_MR'];
 
 export const PAY = {
   NORMAL: { BELL: 9, SUIKA: 6, CHERRY: 2, CHERRY_MID: 2 },
@@ -68,21 +80,25 @@ export function roleStatus(name, wins) {
 
 /** 停止形の評価（大きいほど良い）。辞書順で比べる */
 function scoreWins(wins, plan) {
-  let viol = 0, forb = 0, avoid = 0, lean = 0;
+  let viol = 0, forb = 0, avoid = 0, lean = 0, soft = 0;
   for (const n of ROLE_NAMES) {
-    if (plan.allowed.includes(n)) continue;
     const st = roleStatus(n, wins);
+    if (plan.lean.includes(n)) lean += (plan.allowed.includes(n) ? st.complete * 3 : 0) + st.potential;
+    if (plan.allowed.includes(n)) {
+      // soft：そろってもよいが、なるべくそろえない（ビタ押し失敗時のベル）
+      if (plan.soft && plan.soft.includes(n)) { soft += st.complete; forb += st.potential; }
+      continue;
+    }
     viol += st.complete;
-    if (plan.lean.includes(n)) lean += st.potential;
-    else if (n === 'BIG' || n === 'REG') avoid += st.potential;
-    else forb += st.potential;
+    if (n === 'BIG' || n === 'REG') avoid += st.potential;
+    else if (!ROLES[n].rm && !plan.lean.includes(n)) forb += st.potential;
   }
   const sc = [-viol];
   for (const t of plan.targets) {
     const st = roleStatus(t, wins);
     sc.push(st.complete * 8 + st.potential);
   }
-  sc.push(-forb, lean, -avoid);
+  sc.push(-soft, -forb, lean, -avoid);
   return sc;
 }
 /** 1 つの停止位置の評価値（シミュレーション用に公開） */
@@ -92,29 +108,72 @@ export function stopScore(reel, s, stops, plan) {
 }
 export const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
 
-/**
- * 先読み：第 2 停止の候補について、最後のリールをどこで押されても
- * 成立していない役をそろえずに止められるかを数える（袋小路に入らないため）
+/*
+ * 先読み（袋小路に入らないため・小役を取りこぼしにくくするため）
+ *  第 2 停止：最後のリールを 21 コマのどこで押されても、成立していない役（リーチ目を含む）を
+ *            そろえずに止められるか（bad）と、狙いの役がそろうか（hit）を数える
+ *            狙いの役は、残りのリールも 7（REG は BAR）を狙って押されたときにそろう数（aim）を優先する
+ *  第 1 停止：残り 2 本のどちらから・どこで押されても、上と同じ数え方で合計する
+ * 結果は停止位置・方針ごとに覚えておくので、2 回目からは計算しない。
  */
-const deadCache = new Map();
-function deadEnds(reel, s, stops, plan) {
-  const key = `${reel}|${s}|${stops.join(',')}|${plan.allowed.join(',')}|${plan.targets.join(',')}|${plan.lean.join(',')}`;
-  let v = deadCache.get(key);
-  if (v == null) { v = countDeadEnds(reel, s, stops, plan); deadCache.set(key, v); }
-  return v;
-}
-function countDeadEnds(reel, s, stops, plan) {
+const planKey = (p) => `${p.allowed.join(',')}|${p.targets.join(',')}|${p.lean.join(',')}|${p.soft.join(',')}`;
+const lookCache = new Map();
+/** 配列を差し替えたとき用（tools/check.mjs） */
+export const clearLookCache = () => lookCache.clear();
+
+// 狙い打ちの押し位置：その役を取るときに狙う図柄（7 か BAR）が中段・上段・枠の 1 コマ上にある瞬間
+const AIM = { BIG: '7', REG: 'B', CHERRY: '7', CHERRY_MID: '7', SUIKA: '7', CHANCE: '7' };
+const isAim = (reel, b, sym) => [0, 1, 2].some((d) => STRIPS[reel][mod(b - d)] === sym);
+
+function look2(reel, s, stops, plan) {
+  const key = `2|${reel}|${s}|${stops.join(',')}|${planKey(plan)}`;
+  let v = lookCache.get(key);
+  if (v) return v;
   const next = [0, 1, 2].find((i) => i !== reel && stops[i] == null);
   const st2 = stops.slice();
   st2[reel] = s;
-  const lastPlan = { ...plan, maxSlip: 4 };
-  let bad = 0;
+  const last = { ...plan, maxSlip: 4 };
+  const sym = AIM[plan.targets[0]];
+  let bad = 0, hit = 0, aim = 0;
   for (let b = 0; b < N; b++) {
-    const t = chooseStop(next, b, st2, lastPlan, true);
+    const t = chooseStop(next, b, st2, last, true);
     const wins = [0, 1, 2].map((i) => (i === next ? windowOf(i, t) : windowOf(i, st2[i])));
-    if (scoreWins(wins, lastPlan)[0] < 0) bad++;
+    if (scoreWins(wins, last)[0] < 0) bad++;
+    if (plan.targets.length && roleStatus(plan.targets[0], wins).complete) {
+      hit++;
+      if (sym && isAim(next, b, sym)) aim++;
+    }
   }
-  return bad;
+  v = { bad, hit, aim };
+  lookCache.set(key, v);
+  return v;
+}
+
+function look1(reel, s, plan) {
+  const key = `1|${reel}|${s}|${planKey(plan)}`;
+  let v = lookCache.get(key);
+  if (v) return v;
+  const st = [null, null, null];
+  st[reel] = s;
+  const rest = { ...plan, maxSlip: 4 };
+  const sym = AIM[plan.targets[0]];
+  let bad = 0, hit = 0, aim = 0;
+  for (const second of [0, 1, 2].filter((i) => i !== reel)) {
+    for (let b = 0; b < N; b++) {
+      const t = chooseStop(second, b, st, rest);
+      const st2 = st.slice();
+      st2[second] = t;
+      const wins = [0, 1, 2].map((i) => (st2[i] == null ? null : windowOf(i, st2[i])));
+      if (scoreWins(wins, rest)[0] < 0) { bad += N; continue; }
+      const r = look2(second, t, st, rest);
+      bad += r.bad;
+      hit += r.hit;
+      if (sym && isAim(second, b, sym)) aim += r.aim;
+    }
+  }
+  v = { bad, hit, aim };
+  lookCache.set(key, v);
+  return v;
 }
 
 /** 停止制御：押したコマ base から 0〜maxSlip コマのうち、いちばん良い位置に止める */
@@ -125,7 +184,12 @@ export function chooseStop(reel, base, stops, plan, noLook = false) {
     const s = mod(base - k);
     const wins = [0, 1, 2].map((i) => (i === reel ? windowOf(i, s) : stops[i] == null ? null : windowOf(i, stops[i])));
     const sc = scoreWins(wins, plan);
-    if (!noLook && stopped === 1) sc.splice(1, 0, -deadEnds(reel, s, stops, plan));
+    if (!noLook && stopped < 2) {
+      if (sc[0] === 0) {
+        const r = stopped === 1 ? look2(reel, s, stops, plan) : look1(reel, s, plan);
+        sc.splice(1, 0, -r.bad, r.aim, r.hit);
+      } else sc.splice(1, 0, -1e9, 0, 0);
+    }
     sc.push(-k);
     if (!bestScore || cmp(sc, bestScore) > 0) { bestScore = sc; best = s; }
   }
@@ -282,7 +346,7 @@ export class Machine {
   /** 停止制御の方針（その時点の止まり方による） */
   plan(reel) {
     const g = this.game;
-    const allowed = [], targets = [], lean = [];
+    const allowed = [], targets = [], lean = [], soft = [];
     let maxSlip = 4;
     const first = g.order.length ? g.order[0] : reel;
     const s = g.small;
@@ -293,12 +357,17 @@ export class Machine {
       const b = g.bita;
       if (reel === b.reel && b.success === null && first === reel) { maxSlip = 0; allowed.push('BELL'); targets.push('BELL'); }
       else if (b.success === true) { allowed.push('BELL'); targets.push('BELL'); }
+      else if (b.success === false) { allowed.push('BELL'); soft.push('BELL'); } // 失敗：ベルはなるべく外す（外しきれないときだけそろう）
     }
-    if (this.bonus) {
+    if (this.state !== 'NORMAL') allowed.push(...RM_NAMES); // ボーナス中は出目を問わない
+    else if (this.bonus) {
+      // ボーナス成立中：リーチ目を出しにいく
+      allowed.push(...RM_NAMES);
       if (!s) { allowed.push(this.bonus); targets.push(this.bonus); }
       else lean.push(this.bonus);
-    }
-    return { allowed, targets, lean, maxSlip };
+      lean.push(...RM_NAMES);
+    } else if (s === 'BITA' && g.bita.success !== false) allowed.push(RM_M[g.bita.reel]); // ART 中のビタ押し成功は中段彗星
+    return { allowed, targets, lean, soft, maxSlip };
   }
 
   /** 第 n 停止。base は押した瞬間に中段へ来ていたコマ。止まった位置を返す */

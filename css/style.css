@@ -123,6 +123,10 @@ button { font-family: inherit; touch-action: manipulation; }
 .hist .BIG { color: #ff6b6b; font-weight: 800; } .hist .REG { color: #6bb6ff; font-weight: 800; } .hist .ART { color: #5ef1ff; font-weight: 800; }
 .sym { width: 30px; height: 22px; vertical-align: middle; }
 #sheetBody td:first-child { white-space: nowrap; }
+.rmgrid { display: inline-grid; grid-template-columns: repeat(3, 38px); gap: 2px; padding: 3px; background: #1a1730; border-radius: 6px; vertical-align: middle; }
+.rmgrid img { width: 38px; height: 26px; object-fit: contain; background: #f2ead8; border-radius: 3px; }
+.rmgrid img.mid { background: #ffd98a; }
+#sheetBody table.rm td { vertical-align: middle; }
 .strip { display: grid; grid-template-columns: 26px repeat(3, 1fr); gap: 2px 6px; align-items: center; font-size: 11px; color: #888; }
 .strip img { width: 100%; max-width: 64px; height: 30px; object-fit: contain; background: #f2ead8; border-radius: 3px; }
 

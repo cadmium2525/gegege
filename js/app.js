@@ -1,7 +1,7 @@
 /*
  * コメットラッシュ：画面と操作。台の中身は machine.js、絵は reels.js / lcd.js、音は audio.js。
  */
-import { Machine, STRIPS, SYMBOL_NAMES, BIG_MAX, REG_MAX, BIG_DEN, REG_DEN, tenpai, PAY } from './machine.js';
+import { Machine, STRIPS, SYMBOL_NAMES, BIG_MAX, REG_MAX, BIG_DEN, REG_DEN, tenpai, PAY, ROLES, evaluate, N } from './machine.js';
 import { Reels } from './reels.js';
 import { LCD } from './lcd.js';
 import { Sound } from './audio.js';
@@ -11,6 +11,7 @@ import { makeSymbols } from './symbols.js';
 const $ = (s) => document.querySelector(s);
 const now = () => performance.now();
 const WAIT_MS = 4100;
+const RM_LATE = 5; // リーチ目モード：ボーナス成立から何ゲーム後にランプを光らせるか
 
 const store = new Store();
 const D = store.data;
@@ -193,12 +194,16 @@ function startGame() {
     reels.nav = { first: false, order: [0, 1, 2] };
   }
   // ボーナス成立時の告知タイミング
+  //   ランプ告知：レバーオン時 35%・第3停止 45%・次ゲーム 20%
+  //   リーチ目モード：すぐには光らない（RM_LATE ゲーム後に光る）。出目で見抜く
   if (g.newBonus) {
     const r = Math.random();
-    D.notice = { bonus: g.newBonus, lit: false, when: r < 0.35 ? 'lever' : r < 0.8 ? 'third' : 'next', at: st.games };
+    const when = D.settings.notice === 'rm' ? 'late' : r < 0.35 ? 'lever' : r < 0.8 ? 'third' : 'next';
+    D.notice = { bonus: g.newBonus, lit: false, when, at: st.games };
   }
   let leverSE = 'se_lever';
-  if (D.notice && !D.notice.lit && (D.notice.when === 'lever' || (D.notice.when === 'next' && D.notice.at < st.games))) {
+  const n = D.notice;
+  if (n && !n.lit && (n.when === 'lever' || (n.when === 'next' && n.at < st.games) || (n.when === 'late' && st.games - n.at >= RM_LATE))) {
     lightLamp(g.state === 'NORMAL' && D.notice.when === 'lever' ? 'lever' : 'next');
     leverSE = null;
   }
@@ -309,9 +314,10 @@ function settle() {
   // 役のカウント
   for (const r of res.roles) if (st.counts[r.name] != null) st.counts[r.name]++;
   if (res.roles.some((r) => r.name === 'CHERRY_MID')) st.counts.CHERRY++;
-  // 当たったラインを光らせる
-  const lines = res.roles.flatMap((r) => r.lines);
-  if (lines.length && res.roles.some((r) => r.name !== 'CHERRY' && r.name !== 'CHERRY_MID') && !res.roles.some((r) => r.name === 'CHANCE')) {
+  // 当たったラインを光らせる（リーチ目は光らせない：自分で見抜く）
+  const won = res.roles.filter((r) => !ROLES[r.name].rm);
+  const lines = won.flatMap((r) => r.lines);
+  if (lines.length && won.some((r) => r.name !== 'CHERRY' && r.name !== 'CHERRY_MID') && !won.some((r) => r.name === 'CHANCE')) {
     reels.lines = { lines, t0: now(), color: res.replay ? 'rgba(80,170,255,0.9)' : 'rgba(255,70,70,0.9)' };
   }
   if (g.art) G.artGot += res.pay + (res.replay ? 3 : 0) - 3;
@@ -463,6 +469,8 @@ function openSettings() {
       <select id="sRpm"><option value="80">標準（80回転）</option><option value="65">ゆっくり（65）</option><option value="50">練習（50）</option></select></div>
     <div class="row"><label>押しタイミングの補正 <b id="vLag">${s.lag}</b> ms<small>画面の表示遅れの分だけ、押した時刻を前にずらします。ビタが「遅れる」なら増やす、「早い」なら減らす</small></label>
       <input type="range" id="sLag" min="-40" max="100" step="5" value="${s.lag}"></div>
+    <div class="row"><label>ボーナス告知<small>リーチ目モード：ランプはすぐには光りません（成立から ${RM_LATE}G 後）。出目でボーナスを見抜こう</small></label>
+      <select id="sNotice"><option value="lamp">ランプで告知</option><option value="rm">リーチ目モード</option></select></div>
     <div class="row"><label>ウェイト（4.1秒）<small>前のレバーオンから 4.1 秒たつまで回らない</small></label><button class="toggle ${s.wait ? 'on' : ''}" data-tg="wait"></button></div>
     <div class="row"><label>レバーで自動ベット</label><button class="toggle ${s.autoBet ? 'on' : ''}" data-tg="autoBet"></button></div>
     <div class="row"><label>消音スイッチ中も鳴らす<small>iPhone（iOS 17 以降）。次のタッチから有効</small></label><button class="toggle ${s.silentPlay ? 'on' : ''}" data-tg="silentPlay"></button></div>
@@ -476,6 +484,8 @@ function openSettings() {
       b.querySelectorAll('[data-set]').forEach((x) => x.classList.toggle('sel', x === el));
       store.save();
     }));
+    b.querySelector('#sNotice').value = s.notice;
+    b.querySelector('#sNotice').addEventListener('change', (e) => { s.notice = e.target.value; store.save(); });
     b.querySelector('#sRpm').value = String(s.rpm);
     b.querySelector('#sRpm').addEventListener('change', (e) => { s.rpm = Number(e.target.value); reels.rpm = s.rpm; store.save(); });
     b.querySelector('#sBgm').addEventListener('input', (e) => { s.bgmVol = Number(e.target.value); sound.setVolumes(s.bgmVol, s.seVol); store.save(); });
@@ -553,9 +563,20 @@ function symImgs() {
   return out;
 }
 
+/** その形だけができる停止位置を探す（遊び方のリーチ目の例） */
+function exampleStops(want) {
+  for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) for (let c = 0; c < N; c++) {
+    const roles = evaluate([a, b, c]);
+    if (roles.length === 1 && roles[0].name === want) return [a, b, c];
+  }
+  return null;
+}
+
 function openHelp() {
   const im = symImgs();
   const img = (k) => `<img class="sym" src="${im[k]}" alt="${SYMBOL_NAMES[k]}">`;
+  const grid = (stops) => `<div class="rmgrid">${[-1, 0, 1].map((d) => [0, 1, 2].map((r) => { const k = STRIPS[r][(stops[r] + d + N) % N]; return `<img class="${d === 0 ? 'mid' : ''}" src="${im[k]}" alt="${SYMBOL_NAMES[k]}">`; }).join('')).join('')}</div>`;
+  const rmRow = (name, title, text) => { const st = exampleStops(name); return st ? `<tr><td>${grid(st)}</td><td><b>${title}</b><br>${text}</td></tr>` : ''; };
   const rows = STRIPS[0].map((_, i) => `<div>${i + 1}</div>${[0, 1, 2].map((r) => `<img src="${im[STRIPS[r][i]]}" alt="${SYMBOL_NAMES[STRIPS[r][i]]}">`).join('')}`).join('');
   const s = actualSetting();
   const html = `
@@ -572,15 +593,23 @@ function openHelp() {
     </table>
     <h3>遊び方</h3>
     <p>① MAX BET（またはレバーで自動ベット）→ ② レバー → ③ 停止ボタンを3つ。リールは押した位置から最大4コマすべって止まります。</p>
-    <p><b>通常時</b>：左リールは <b>BAR を中段〜枠上</b>に狙って押すと、チェリー・スイカを取りこぼしません（適当打ちだとチェリーを約 3 回に 1 回こぼします）。左にチェリーが止まったら中・右は適当で OK。スイカが見えたら中・右もスイカを狙いましょう。</p>
-    <p><b>COMET ランプ</b>（リールの左）が光ったらボーナス確定。7 か BAR を狙いましょう。ボーナスは揃えるまで持ち越します。告知はレバーオン時・第3停止・次ゲームのどれか。7 がテンパイしてハズレたら……？</p>
+    <p><b>小役は 7 狙い</b>：全リール <b>7 を中段〜枠上</b>（中段・上段・上段の 1 コマ上）に狙って押すと、チェリー・スイカ・チャンス目を取りこぼしません。左リールは 7 のすぐ下にチェリー、3 コマ上にスイカがあります。適当打ちだとチェリーは約 4 割、スイカは約 8 割こぼします。リプレイとベルはどこを押してもそろいます（押し順ベルは正解の押し順のときだけ）。</p>
+    <h3>告知とリーチ目</h3>
+    <p><b>COMET ランプ</b>（リールの左）が光ったらボーナス確定。7 か BAR を狙ってそろえましょう。ボーナスは揃えるまで持ち越します。告知はレバーオン時・第3停止・次ゲームのどれか。⚙ で<b>リーチ目モード</b>にするとランプはすぐには光らない（成立から ${RM_LATE}G 後）ので、出目で見抜きます。</p>
+    <p><b>リーチ目</b>：次の形はボーナス成立中にしか止まりません。成立していなければ、停止制御がかならず避けます。小役と一緒に出てもボーナス確定です。上段・下段・斜めの 7 テンパイハズレはふつうに出るので、リーチ目ではありません。</p>
+    <table class="rm">
+      ${rmRow('RM_7C', '中段 7 テンパイハズレ', '中・右リールの中段に 7 が並んで、左がハズレ（左の 7 が中段に止まるとチェリーも付きます）')}
+      ${rmRow('RM_BA', '中段 BAR テンパイハズレ', '中段に BAR が 2 つ並んで、残り 1 つがハズレ')}
+      ${rmRow('RM_MC', '中段彗星', `どのリールでも、彗星 ${img('M')} が中段に止まったら（RUSH 中のビタ押し成功は別）`)}
+      ${rmRow('CHERRY_MID', '中段チェリー', 'BIG 確定')}
+    </table>
     <p><b>ビタ押し</b>：BIG・REG・RUSH 中にときどき「BITA CHANCE」。光ったリールを<b>最初に</b>止め、彗星 ${img('M')} を中段にぴったり（すべりなし）止めれば成功。BIG・REG 中は RUSH +${10}G、RUSH 中は +10〜30G。</p>
     <p><b>COMET RUSH</b>（ART）：1 ゲームあたり純増 約 1.2 枚。押し順ベルをナビ（数字の 1 が最初）してくれます。BIG 1 回ごとに ${10}G もらえ、レア役・ビタ押しで上乗せ。</p>
     <p>ウェイト 4.1 秒・リールの速さ・押しタイミングの補正は ⚙ で変えられます。キーボードなら Space＝レバー、J/K/L＝停止。</p>
     <h3>ボーナス確率（いま：${D.settings.setting === 'random' ? '設定 ?' : `設定 ${s}`}）</h3>
     <table><tr><th>設定</th><th class="n">BIG</th><th class="n">REG</th></tr>
       ${BIG_DEN.map((b, i) => `<tr><td>${i + 1}</td><td class="n">1/${b}</td><td class="n">1/${REG_DEN[i]}</td></tr>`).join('')}</table>
-    <p style="color:#999;font-size:12px">機械割（シミュレーション）：ビタ押し・目押しが完ぺきなら 設定1 約103% 〜 設定6 約112%。適当打ちでビタ押しを全部失敗すると 約91%〜99%。</p>
+    <p style="color:#999;font-size:12px">機械割（シミュレーション）：ビタ押し・目押しが完ぺきなら 設定1 約102% 〜 設定6 約112%。7 狙い・ビタ押し半分成功で 約99%〜106%。適当打ちでビタ押しを全部失敗すると 約90%〜97%。</p>
     <h3>リール配列</h3>
     <div class="strip"><div></div><div>左</div><div>中</div><div>右</div>${rows}</div>
     <p style="color:#999;font-size:12px;margin-top:16px">オリジナルのゲームです。実在の機種とは関係ありません。BGM・効果音は「おとだけ／かなでる」の作曲・効果音エンジンで作りました。</p>`;
