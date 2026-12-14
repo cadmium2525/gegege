@@ -485,8 +485,10 @@ function openSettings() {
     b.querySelectorAll('[data-tg]').forEach((el) => el.addEventListener('click', () => {
       const k = el.dataset.tg; s[k] = !s[k]; el.classList.toggle('on', s[k]); store.save();
     }));
-    b.querySelector('#sReset').addEventListener('click', () => {
-      if (!confirm('ゲーム数・ボーナス履歴・メダルをすべて消します。よろしいですか？')) return;
+    b.querySelector('#sReset').addEventListener('click', (e) => {
+      // confirm() が使えない環境もあるので、2 回押しで確定
+      const el = e.currentTarget;
+      if (!el.dataset.armed) { el.dataset.armed = '1'; el.textContent = 'もう一度押すと、ゲーム数・履歴・メダルをすべて消します'; return; }
       if (G.phase !== 'idle') return;
       store.reset(true);
       Object.assign(D, store.data);
