@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0b14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="コメット">
+<title>コメットラッシュ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage">
+  <div id="cab">
+    <header id="top">
+      <button class="ic" id="bMenu" aria-label="設定">⚙</button>
+      <div id="title">COMET RUSH<small>技術介入 A+ART</small></div>
+      <button class="ic" id="bData" aria-label="データ">▦</button>
+      <button class="ic" id="bHelp" aria-label="遊び方">？</button>
+    </header>
+    <div id="lcdWrap"><canvas id="lcd"></canvas></div>
+    <div id="reelWrap"><canvas id="reels"></canvas></div>
+    <div id="panel">
+      <div class="seg"><span>CREDIT</span><b id="dCredit">0</b></div>
+      <div class="seg"><span>PAY</span><b id="dPay">0</b></div>
+      <div class="seg wide"><span id="dInfoL">GAME</span><b id="dInfo">0</b></div>
+      <div class="betlamp"><i id="l1"></i><i id="l2"></i><i id="l3"></i></div>
+    </div>
+    <div id="controls">
+      <div id="rowA">
+        <button id="bBet" class="btn bet">MAX<br>BET</button>
+        <div id="purse">
+          <div>持ちメダル <b id="dPool">0</b></div>
+          <div>差枚 <b id="dDiff">0</b></div>
+        </div>
+        <button id="bLend" class="btn lend">メダル<br>貸出</button>
+      </div>
+      <div id="rowB">
+        <button id="bLever" class="lever" aria-label="レバー"><span>LEVER</span></button>
+        <div id="stops">
+          <button class="stop" data-r="0" aria-label="左停止"><i></i></button>
+          <button class="stop" data-r="1" aria-label="中停止"><i></i></button>
+          <button class="stop" data-r="2" aria-label="右停止"><i></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="sheet" class="hidden">
+  <div class="sheetIn">
+    <header><h2 id="sheetTitle"></h2><button class="ic" id="sheetClose">✕</button></header>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<div id="splash">
+  <div class="spIn">
+    <div class="spLogo">COMET RUSH</div>
+    <div class="spSub">コメットラッシュ ― 技術介入型 A+ART</div>
+    <button id="bStart" class="btn start">タップしてはじめる</button>
+    <p class="spNote">音が出ます。iPhone は消音スイッチがオンだと鳴りません（設定で変更できます）。<br>Safari の共有 →「ホーム画面に追加」で全画面になります。</p>
+  </div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
