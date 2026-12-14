@@ -22,6 +22,7 @@ export class Reels {
     this.lines = null; // { lines, t0 }
     this.nav = null; // { first }
     this.target = null; // ビタ押しの対象リール
+    this.targetRow = 0; // 狙う段：-1 上段・0 中段・1 下段・2 枠下
     this.dim = false;
     this.sym = null;
   }
@@ -193,11 +194,27 @@ export class Reels {
       ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 8);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      // 中段の目印
+      // 狙う段の目印（枠下は枠の下の縁に、下向きの矢印）
       ctx.fillStyle = `rgba(255, 220, 60, ${0.5 + a * 0.4})`;
-      const my = y + this.rowH * 1.5;
-      ctx.beginPath(); ctx.moveTo(x - 1, my - 7); ctx.lineTo(x + 9, my); ctx.lineTo(x - 1, my + 7); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(x + w + 1, my - 7); ctx.lineTo(x + w - 9, my); ctx.lineTo(x + w + 1, my + 7); ctx.fill();
+      const row = this.targetRow || 0;
+      if (row <= 1) {
+        const my = y + this.rowH * (1.5 + row);
+        ctx.beginPath(); ctx.moveTo(x - 1, my - 7); ctx.lineTo(x + 9, my); ctx.lineTo(x - 1, my + 7); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x + w + 1, my - 7); ctx.lineTo(x + w - 9, my); ctx.lineTo(x + w + 1, my + 7); ctx.fill();
+      } else {
+        const by = y + h - 3;
+        ctx.fillRect(x + 4, by, w - 8, 3);
+        for (const cx of [x + w * 0.22, x + w * 0.78]) {
+          ctx.beginPath(); ctx.moveTo(cx - 8, by - 12); ctx.lineTo(cx + 8, by - 12); ctx.lineTo(cx, by - 2); ctx.fill();
+        }
+        ctx.font = `900 12px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+        ctx.strokeText('枠下', x + w / 2, by - 2);
+        ctx.fillText('枠下', x + w / 2, by - 2);
+      }
     }
   }
 

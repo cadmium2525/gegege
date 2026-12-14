@@ -196,6 +196,21 @@ export function chooseStop(reel, base, stops, plan, noLook = false) {
   return best;
 }
 
+/**
+ * ビタ押しのずれ：止まった位置 s と、図柄 sym が row（-1 上段・0 中段・1 下段・2 枠下）に来る位置との差（コマ）。
+ * 0 なら成功。正は「早く押した」、負は「遅く押した」（リールは下向きに回るので、早く押すほど番号が大きい）
+ */
+export function bitaOffset(reel, s, sym = 'M', row = 0) {
+  let best = null;
+  for (let p = 0; p < N; p++) {
+    if (STRIPS[reel][mod(p + row)] !== sym) continue;
+    let d = mod(s - p);
+    if (d > N / 2) d -= N;
+    if (best == null || Math.abs(d) < Math.abs(best)) best = d;
+  }
+  return best ?? 0;
+}
+
 /** 3 本とも止まった形の判定 */
 export function evaluate(stops) {
   const wins = windows(stops);
@@ -379,7 +394,11 @@ export class Machine {
     const s = chooseStop(reel, base, g.stops, this.plan(reel));
     g.stops[reel] = s;
     g.order.push(reel);
-    if (g.bita && g.bita.success === null && reel === g.bita.reel) g.bita.success = STRIPS[reel][s] === 'M';
+    if (g.bita && g.bita.success === null && reel === g.bita.reel) {
+      const b = g.bita;
+      b.offset = bitaOffset(reel, s, b.sym || 'M', b.row || 0);
+      b.success = b.offset === 0;
+    }
     return s;
   }
 

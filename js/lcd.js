@@ -252,6 +252,15 @@ export class LCD {
         ctx.fillStyle = '#9ff';
         ctx.fillText(`RUSH ${i.stock}G`, W - 12, 22);
       }
+      // BIG ビタ押しモード：この BIG のゲーム数とビタ押し成功数
+      if (i.bita) {
+        ctx.font = `800 14px ${FONT}`;
+        ctx.fillStyle = '#ffe9b0';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${i.bita.games}G`, 12, 22);
+        ctx.textAlign = 'right';
+        ctx.fillText(`ビタ ${i.bita.ok}/${i.bita.n}`, W - 12, 22);
+      }
     } else if (this.mode === 'kakutei' && !this.msgs.some((m) => m.style === 'band' && t >= m.t0)) {
       ctx.textAlign = 'center';
       const blink = Math.floor((t - this.modeT) / 260) % 2;

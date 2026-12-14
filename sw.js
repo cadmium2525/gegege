@@ -1,8 +1,8 @@
 /* オフライン対応：最初に全部のファイルを保存し、以後は保存したものを使う（更新時は VERSION を上げる） */
-const VERSION = 'comet-v2';
+const VERSION = 'comet-v3';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/machine.js', 'js/reels.js', 'js/lcd.js', 'js/audio.js', 'js/store.js', 'js/symbols.js',
+  'js/app.js', 'js/machine.js', 'js/bigmode.js', 'js/reels.js', 'js/lcd.js', 'js/audio.js', 'js/store.js', 'js/symbols.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'audio/sounds.json',
   'audio/bgm_big.mp3', 'audio/bgm_reg.mp3', 'audio/bgm_art.mp3', 'audio/bgm_chance.mp3',

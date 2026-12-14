@@ -6,6 +6,7 @@ import { Reels } from './reels.js';
 import { LCD } from './lcd.js';
 import { Sound } from './audio.js';
 import { Store, newStats } from './store.js';
+import { BigMachine, CHALLENGES, FREQS } from './bigmode.js';
 import { makeSymbols } from './symbols.js';
 
 const $ = (s) => document.querySelector(s);
@@ -20,7 +21,16 @@ const reels = new Reels($('#reels'));
 const lcd = new LCD($('#lcd'));
 
 const actualSetting = () => (D.settings.setting === 'random' ? D.hidden : D.settings.setting);
-let machine = new Machine({ setting: actualSetting(), snapshot: D.machine });
+// モード：big（BIG ビタ押し）／ normal（通常台）。データと台の状態はモードごとに別
+const bigMode = () => D.settings.mode === 'big';
+const S = () => (bigMode() ? D.bigStats : D.stats);
+function makeMachine() {
+  return bigMode()
+    ? new BigMachine({ setting: actualSetting(), snapshot: D.bigMachine, freq: FREQS[D.settings.bitaFreq] ?? 1 })
+    : new Machine({ setting: actualSetting(), snapshot: D.machine });
+}
+const saveMachine = () => { if (bigMode()) D.bigMachine = machine.snapshot(); else D.machine = machine.snapshot(); };
+let machine = makeMachine();
 
 // 進行中の 1 ゲーム
 const G = {
@@ -55,7 +65,7 @@ fit();
 /* ---------------- 表示 ---------------- */
 
 function updatePanel() {
-  const w = D.wallet, st = D.stats;
+  const w = D.wallet, st = S();
   $('#dCredit').textContent = String(w.credit);
   $('#dPay').textContent = String(G.pay);
   let label = 'GAME', val = st.since;
@@ -86,6 +96,7 @@ function updatePanel() {
   lcd.info.bonusPaid = machine.bonusPaid;
   lcd.info.bonusMax = machine.state === 'BIG' ? BIG_MAX : REG_MAX;
   lcd.info.stock = machine.art;
+  lcd.info.bita = bigMode() ? { games: machine.bonusGames, ok: st.cur.ok, n: st.cur.n } : null;
 }
 
 function sceneMode() {
@@ -124,7 +135,7 @@ function bet() {
     return false;
   }
   w.credit -= 3;
-  D.stats.in += 3;
+  S().in += 3;
   G.bet = true;
   G.free = false;
   sound.play('se_bet');
@@ -147,7 +158,7 @@ function payout(n) {
   const toCredit = Math.min(room, n);
   w.credit += toCredit;
   w.pool += n - toCredit;
-  D.stats.out += n;
+  S().out += n;
 }
 
 /* ---------------- 1 ゲームの流れ ---------------- */
@@ -175,7 +186,7 @@ function startGame() {
   const wasArt = machine.inArt;
   const g = machine.lever();
   G.game = g;
-  const st = D.stats;
+  const st = S();
   st.games++;
   if (g.state === 'NORMAL') st.since++;
   if (wasArt) st.artGames++;
@@ -196,13 +207,13 @@ function startGame() {
   // ボーナス成立時の告知タイミング
   //   ランプ告知：レバーオン時 35%・第3停止 45%・次ゲーム 20%
   //   リーチ目モード：すぐには光らない（RM_LATE ゲーム後に光る）。出目で見抜く
-  if (g.newBonus) {
+  if (g.newBonus && !bigMode()) {
     const r = Math.random();
     const when = D.settings.notice === 'rm' ? 'late' : r < 0.35 ? 'lever' : r < 0.8 ? 'third' : 'next';
     D.notice = { bonus: g.newBonus, lit: false, when, at: st.games };
   }
   let leverSE = 'se_lever';
-  const n = D.notice;
+  const n = bigMode() ? null : D.notice;
   if (n && !n.lit && (n.when === 'lever' || (n.when === 'next' && n.at < st.games) || (n.when === 'late' && st.games - n.at >= RM_LATE))) {
     lightLamp(g.state === 'NORMAL' && D.notice.when === 'lever' ? 'lever' : 'next');
     leverSE = null;
@@ -210,9 +221,12 @@ function startGame() {
   // ビタ押しチャンス
   if (g.bita) {
     reels.target = g.bita.reel;
+    reels.targetRow = g.bita.row || 0;
     st.counts.BITA++;
     const name = ['左', '中', '右'][g.bita.reel];
-    lcd.say('BITA CHANCE!!', { style: 'band', color: '#ffd54a', sub: `${name}リールを最初に・彗星を中段にビタ押し！`, dur: 2600, size: 48 });
+    const where = { '-1': '上段', 0: '中段', 1: '下段', 2: '枠下' }[g.bita.row || 0];
+    const what = g.bita.sym === '7' ? '赤7' : '彗星';
+    lcd.say('BITA CHANCE!!', { style: 'band', color: '#ffd54a', sub: `${name}リールを最初に・${what}を${where}にビタ押し！`, dur: 2600, size: 48 });
     sound.play('se_bita_cut');
   }
   leverEffects(g);
@@ -281,10 +295,12 @@ function stopReel(r, ev) {
         lcd.say('SUCCESS!!', { color: '#ffe066', size: 50, dur: 1400 });
         lcd.burst('#ffe066', 90);
         reels.flash = { kind: 'rainbow', t0: now(), dur: 700 };
-        D.stats.counts.BITA_OK++;
+        S().counts.BITA_OK++;
       } else {
         sound.play('se_bita_ng');
-        lcd.say('おしい…', { color: '#9ab', size: 36, dur: 1100 });
+        // 何コマずれたか（早い＝押すのが早すぎた）
+        const off = g.bita.offset;
+        lcd.say(off ? `${Math.abs(off)}コマ${off > 0 ? '早い' : '遅い'}` : 'おしい…', { color: '#9ab', size: 36, dur: 1300 });
       }
       reels.target = null;
     }, delay * 1000);
@@ -308,21 +324,32 @@ function settle() {
   const g = G.game;
   const prevState = machine.state;
   const res = machine.settle();
-  const st = D.stats;
+  const st = S();
+  const big = bigMode();
   if (res.pay) payout(res.pay);
   G.pay = res.pay;
   // 役のカウント
-  for (const r of res.roles) if (st.counts[r.name] != null) st.counts[r.name]++;
-  if (res.roles.some((r) => r.name === 'CHERRY_MID')) st.counts.CHERRY++;
+  if (!big) {
+    for (const r of res.roles) if (st.counts[r.name] != null) st.counts[r.name]++;
+    if (res.roles.some((r) => r.name === 'CHERRY_MID')) st.counts.CHERRY++;
+  } else if (res.bita) {
+    // BIG ビタ押しモード：挑戦ごとの成功数と、ずれ（コマ）の分布
+    const b = st.bita[res.bita.id];
+    b.n++;
+    st.cur.n++;
+    if (res.bita.success) { b.ok++; st.cur.ok++; }
+    else if (!res.bita.first) b.order++;
+    else b.off[res.bita.offset] = (b.off[res.bita.offset] || 0) + 1;
+  } else if (res.pay) st.counts.BELL++;
   // 当たったラインを光らせる（リーチ目は光らせない：自分で見抜く）
   const won = res.roles.filter((r) => !ROLES[r.name].rm);
   const lines = won.flatMap((r) => r.lines);
-  if (lines.length && won.some((r) => r.name !== 'CHERRY' && r.name !== 'CHERRY_MID') && !won.some((r) => r.name === 'CHANCE')) {
+  if (lines.length && res.showLines !== false && won.some((r) => r.name !== 'CHERRY' && r.name !== 'CHERRY_MID') && !won.some((r) => r.name === 'CHANCE')) {
     reels.lines = { lines, t0: now(), color: res.replay ? 'rgba(80,170,255,0.9)' : 'rgba(255,70,70,0.9)' };
   }
   if (g.art) G.artGot += res.pay + (res.replay ? 3 : 0) - 3;
   // 音
-  const names = res.roles.map((r) => r.name);
+  const names = big ? [] : res.roles.map((r) => r.name);
   if (names.includes('CHERRY') || names.includes('CHERRY_MID') || names.includes('SUIKA')) sound.play('se_rare');
   if (names.includes('CHANCE')) sound.play('se_rare', { rate: 0.85 });
   if (res.replay) sound.play('se_replay');
@@ -331,7 +358,7 @@ function settle() {
   if (D.notice && !D.notice.lit && D.notice.when === 'third' && prevState === 'NORMAL' && !res.bonusStart) setTimeout(() => lightLamp('third'), 120);
   // ボーナス
   if (res.bonusStart) bonusStart(res.bonusStart);
-  if (res.bonusEnd) bonusEnd(res.bonusEnd);
+  if (res.bonusEnd) { if (big) bigEnd(res); else bonusEnd(res.bonusEnd); }
   // ART
   for (const e of res.events) {
     if (e.type === 'artWin') {
@@ -368,7 +395,7 @@ function settle() {
   G.free = false;
   if (res.replay) { G.bet = true; G.free = true; }
   G.phase = 'idle';
-  D.machine = machine.snapshot();
+  saveMachine();
   refreshScene();
   store.save();
 }
@@ -397,6 +424,50 @@ function bonusStart(type) {
   const len = (sound.buf[type === 'BIG' ? 'se_fanfare_big' : 'se_fanfare_reg']?.buf.duration || 2) * 0.9;
   setTimeout(() => { if (machine.state === type) sound.bgm(sceneBgm()); }, len * 1000);
   vibrate([30, 50, 30, 50, 60]);
+}
+
+/** BIG ビタ押しモード：BIG 終了 → 結果を出して、次の BIG のファンファーレ */
+function bigEnd(res) {
+  const st = S();
+  const r = res.bigResult;
+  const cur = st.cur;
+  st.big++;
+  st.history.unshift({ type: 'BIG', games: r.games, paid: r.paid, n: cur.n, ok: cur.ok, total: st.games });
+  if (st.history.length > 200) st.history.length = 200;
+  if (!st.best || r.games < st.best) st.best = r.games;
+  st.cur = { n: 0, ok: 0 };
+  const net = r.paid - r.games * 3;
+  lcd.say('BIG 終了', { color: '#fff', sub: `${r.games}G・ビタ ${cur.ok}/${cur.n}・純増 ${net > 0 ? '+' : ''}${net}枚`, size: 40, dur: 3000 });
+  sound.play('se_end');
+  setTimeout(() => { if (bigMode()) bigIntro(); }, 3200);
+}
+
+function bigIntro() {
+  reels.flash = { kind: 'rainbow', t0: now(), dur: 2000 };
+  lcd.burst('#ff6b6b', 120);
+  lcd.say('BIG BONUS', { color: '#ffe066', sub: `${S().big + 1} 回目`, size: 44, dur: 2200 });
+  sound.bgm(null, { fade: 0.1 });
+  sound.play('se_fanfare_big');
+  lcd.setMode('big');
+  const len = (sound.buf.se_fanfare_big?.buf.duration || 2) * 0.9;
+  setTimeout(() => { if (bigMode() && machine.state === 'BIG') sound.bgm(sceneBgm()); }, len * 1000);
+  vibrate([30, 50, 30, 50, 60]);
+}
+
+/** モードの切りかえ（台の状態とデータはモードごとに保存） */
+function switchMode(mode) {
+  if (G.phase !== 'idle' || D.settings.mode === mode) return;
+  saveMachine();
+  D.settings.mode = mode;
+  machine = makeMachine();
+  window.__comet.machine = machine;
+  G.free = false;
+  reels.target = null;
+  reels.nav = null;
+  reels.lines = null;
+  reels.lamp = !bigMode() && D.notice && D.notice.lit ? 1 : 0;
+  store.save();
+  refreshScene();
 }
 
 function bonusEnd(type) {
@@ -435,11 +506,15 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 document.addEventListener('visibilitychange', () => (document.hidden ? sound.suspend() : sound.resume()));
 
-$('#bStart').addEventListener('click', () => {
+function start(mode) {
   sound.unlock(D.settings.silentPlay);
   $('#splash').classList.add('gone');
+  switchMode(mode);
   refreshScene();
-});
+  if (bigMode() && machine.bonusGames === 0) setTimeout(bigIntro, 200);
+}
+$('#bStartBig').addEventListener('click', () => start('big'));
+$('#bStartNormal').addEventListener('click', () => start('normal'));
 
 /* ---------------- シート（設定・データ・遊び方） ---------------- */
 
@@ -461,6 +536,10 @@ function openSettings() {
   const s = D.settings;
   const sel = (v) => (String(s.setting) === String(v) ? 'sel' : '');
   const html = `
+    <div class="row"><label>モード<small>BIG ビタ押し：ずっと BIG。毎ゲーム 3 種類のビタ押しのどれかが出ます</small></label>
+      <select id="sMode"><option value="big">BIG ビタ押し</option><option value="normal">通常台</option></select></div>
+    <div class="row"><label>ビタ押しの頻度<small>BIG ビタ押しモードで、ビタ押しが出るゲームの割合（ほかはベル）</small></label>
+      <select id="sFreq"><option value="0">毎ゲーム</option><option value="1">2 回に 1 回</option><option value="2">4 回に 1 回</option></select></div>
     <div class="row"><label>設定<small>「?」は 1〜6 のどれかを隠して遊べます。データ画面で答え合わせ</small></label>
       <div class="seg6">${['random', 1, 2, 3, 4, 5, 6].map((v) => `<button data-set="${v}" class="${sel(v)}">${v === 'random' ? '?' : v}</button>`).join('')}</div></div>
     <div class="row"><label>BGM の音量</label><input type="range" id="sBgm" min="0" max="1" step="0.05" value="${s.bgmVol}"></div>
@@ -484,6 +563,14 @@ function openSettings() {
       b.querySelectorAll('[data-set]').forEach((x) => x.classList.toggle('sel', x === el));
       store.save();
     }));
+    b.querySelector('#sMode').value = s.mode;
+    b.querySelector('#sMode').addEventListener('change', (e) => {
+      if (G.phase !== 'idle') { e.target.value = s.mode; return; }
+      switchMode(e.target.value);
+      if (bigMode() && machine.bonusGames === 0) bigIntro();
+    });
+    b.querySelector('#sFreq').value = String(s.bitaFreq);
+    b.querySelector('#sFreq').addEventListener('change', (e) => { s.bitaFreq = Number(e.target.value); if (machine.freq != null) machine.freq = FREQS[s.bitaFreq]; store.save(); });
     b.querySelector('#sNotice').value = s.notice;
     b.querySelector('#sNotice').addEventListener('change', (e) => { s.notice = e.target.value; store.save(); });
     b.querySelector('#sRpm').value = String(s.rpm);
@@ -508,6 +595,7 @@ function openSettings() {
 }
 
 function openData() {
+  if (bigMode()) return openBigData();
   const st = D.stats;
   const g = st.games || 0;
   const r = (n) => (n ? `1/${(g / n).toFixed(1)}` : '-');
@@ -536,6 +624,37 @@ function openData() {
     const rv = b.querySelector('#dReveal');
     if (rv) rv.addEventListener('click', () => { b.querySelector('#dAns').textContent = `設定 ${D.hidden}`; });
   });
+}
+
+/** BIG ビタ押しモードのデータ：挑戦ごとの成功率と、ずれの分布 */
+function openBigData() {
+  const st = D.bigStats;
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '-');
+  const diff = st.out - st.in;
+  const card = (k, v, cls = '') => `<div class="card"><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  const all = CHALLENGES.reduce((a, c) => ({ n: a.n + st.bita[c.id].n, ok: a.ok + st.bita[c.id].ok }), { n: 0, ok: 0 });
+  const offBars = (b) => {
+    const keys = [-3, -2, -1, 0, 1, 2, 3];
+    const val = (k) => (k === 0 ? b.ok : k === -3 ? Object.entries(b.off).filter(([d]) => Number(d) <= -3).reduce((a, [, v]) => a + v, 0) : k === 3 ? Object.entries(b.off).filter(([d]) => Number(d) >= 3).reduce((a, [, v]) => a + v, 0) : b.off[k] || 0);
+    const mx = Math.max(1, ...keys.map(val));
+    return `<div class="offs">${keys.map((k) => `<div class="ob${k === 0 ? ' hit' : ''}"><i style="height:${Math.round((val(k) / mx) * 100)}%"></i><span>${k === 0 ? '◎' : k < 0 ? `${k === -3 ? '≤' : ''}${-k}遅` : `${k === 3 ? '≥' : ''}${k}早`}</span><b>${val(k)}</b></div>`).join('')}</div>`;
+  };
+  const rows = CHALLENGES.map((c, i) => {
+    const b = st.bita[c.id];
+    return `<h3>${'①②③'[i]} ${c.name}の赤7を${c.where}　${b.ok}/${b.n}（${pct(b.ok, b.n)}）${b.order ? `<small>　押し順ミス ${b.order}</small>` : ''}</h3>${offBars(b)}`;
+  }).join('');
+  const hist = st.history.slice(0, 40).map((h, i) => `<tr><td>${st.history.length - i}</td><td class="n">${h.games}G</td><td class="n">${h.ok}/${h.n}</td><td class="n">${pct(h.ok, h.n)}</td><td class="n">${h.paid - h.games * 3 > 0 ? '+' : ''}${h.paid - h.games * 3}</td></tr>`).join('');
+  const html = `
+    <div class="cards">
+      ${card('BIG', `${st.big}回`)}${card('総ゲーム数', st.games)}${card('差枚', (diff > 0 ? '+' : '') + diff, diff >= 0 ? 'plus' : 'minus')}
+      ${card('ビタ成功率', pct(all.ok, all.n))}${card('成功 / 挑戦', `${all.ok}/${all.n}`)}${card('最短 BIG', st.best ? `${st.best}G` : '-')}
+    </div>
+    ${rows}
+    <p style="color:#999;font-size:12px">◎＝成功。「1遅」は 1 コマ遅く押した（狙った図柄が通り過ぎた）、「1早」は 1 コマ早く押した。ずれが片寄るなら ⚙ の押しタイミングの補正で直せます。</p>
+    <h3>スランプグラフ</h3><canvas id="slump"></canvas>
+    <h3>BIG の履歴</h3>
+    <table class="hist"><tr><th>#</th><th class="n">ゲーム数</th><th class="n">ビタ</th><th class="n">成功率</th><th class="n">純増</th></tr>${hist || '<tr><td colspan="5">まだありません</td></tr>'}</table>`;
+  openSheet('データ（BIG ビタ押し）', html, (b) => drawSlump(b.querySelector('#slump'), st.slump.concat([diff])));
 }
 
 function drawSlump(cv, data) {
@@ -580,6 +699,14 @@ function openHelp() {
   const rows = STRIPS[0].map((_, i) => `<div>${i + 1}</div>${[0, 1, 2].map((r) => `<img src="${im[STRIPS[r][i]]}" alt="${SYMBOL_NAMES[STRIPS[r][i]]}">`).join('')}`).join('');
   const s = actualSetting();
   const html = `
+    <h3>BIG ビタ押しモード</h3>
+    <p>ずっと BIG を打つモードです（⚙ のモードで通常台と切りかえ）。BIG 中は毎ゲーム、次のどれかがランダムに出ます。</p>
+    <table>
+      ${CHALLENGES.map((c, i) => `<tr><td>${'①②③'[i]}</td><td><b>${c.name}</b>の ${img('7')} を<b>${c.where}</b>${c.row === 2 ? '（下段のすぐ下。見えなくなる位置）' : ''}</td></tr>`).join('')}
+    </table>
+    <p>光ったリールを<b>最初に</b>止め、<b>すべりなし</b>（0 コマ）で狙った段に止めれば成功で 15 枚。失敗は 0 枚で、何コマ早かった・遅かったかが出ます。払い出しが ${BIG_MAX} 枚に達したら BIG 終了、すぐ次の BIG へ。▦ のデータで挑戦ごとの成功率とずれの片寄りが見られます。</p>
+    <p>ビタ押しのリールはすべらないので、押した瞬間の位置でそのまま止まります（リールは下向きに回るので、枠下は 7 が下段を抜けた直後）。ずれが毎回同じ向きなら ⚙ の押しタイミングの補正で直せます。練習には ⚙ のリールの速さ「ゆっくり」も。</p>
+    <h3>通常台</h3>
     <p>3 枚掛け・5 ライン。<b>技術介入</b>（目押し・ビタ押し）で出玉が変わる A タイプ＋ART の台です。</p>
     <h3>配当</h3>
     <table>
@@ -630,7 +757,7 @@ function frame() {
 
 reels.rpm = D.settings.rpm;
 reels.reels.forEach((r, i) => { r.stopIdx = [5, 9, 3][i]; });
-if (D.notice && D.notice.lit) reels.lamp = 1;
+if (!bigMode() && D.notice && D.notice.lit) reels.lamp = 1;
 sound.setVolumes(D.settings.bgmVol, D.settings.seVol);
 sound.loadManifest();
 refreshScene();
