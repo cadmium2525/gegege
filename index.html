@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="コメット">
 <title>コメットラッシュ</title>
-<meta name="claude:search" content="スマホで遊ぶオリジナルのビタ押し練習ゲーム（パチスロ風）。毎ゲームランダムに出るミッション（赤7・青7を枠上〜枠下のどこに止めるか）どおりにリールをすべりなしで止め、決めた回数の成功までにかかったゲーム数とタイム（RTA）を競う。夜空と彗星がテーマの筐体、自己ベスト・ずれの分析・結果のシェア付き。">
+<meta name="claude:search" content="スマホで遊ぶオリジナルのビタ押し練習ゲーム（パチスロ風）。毎ゲームランダムに出るミッション（赤7・青7を枠上〜枠下のどこに止めるか）どおりにリールをすべりなしで止め、決めた回数の成功までにかかったゲーム数とタイム（RTA）を競う。夜空と彗星がテーマの筐体、自己ベスト・グローバルランキング・ずれの分析・結果のシェア付き。">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -20,6 +20,7 @@
   <div id="cab">
     <header id="top">
       <button class="ic" id="bMenu" aria-label="設定">⚙</button>
+      <button class="ic" id="bRank" aria-label="グローバルランキング">🏆</button>
       <div id="title">COMET RUSH<small>ビタ押しチャレンジ</small></div>
       <button class="ic" id="bData" aria-label="データ">▦</button>
       <button class="ic" id="bHelp" aria-label="遊び方">？</button>
@@ -60,7 +61,7 @@
     <button id="bContinue" class="btn start hidden">つづける</button>
     <p class="spCont hidden" id="spCont"></p>
     <button id="bNew" class="btn start">スタート</button>
-    <button id="bSpHelp" class="link">遊び方・ルール</button>
+    <div class="spLinks"><button id="bSpRank" class="link">🏆 グローバルランキング</button><button id="bSpHelp" class="link">遊び方・ルール</button></div>
     <p class="spNote">音が出ます。iPhone は消音スイッチがオンだと鳴りません（⚙ で変更できます）。<br>Safari の共有 →「ホーム画面に追加」で全画面になります。</p>
   </div>
 </div>

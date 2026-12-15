@@ -9,6 +9,7 @@ import { LCD } from './lcd.js';
 import { Sound } from './audio.js';
 import { Store, newStats, recordKey, timeKey, ROW_KEYS } from './store.js';
 import { makeSymbols } from './symbols.js';
+import { Global, enabled as worldOn, boardKey, BOARDS, NAME_MAX, LIMIT } from './ranking.js';
 
 const $ = (s) => document.querySelector(s);
 const now = () => performance.now();
@@ -16,6 +17,7 @@ const AUTO_GAP = 150; // 残りのリールを自動で止める間隔（ms）
 
 const store = new Store();
 const D = store.data;
+const world = new Global(store); // グローバルランキング（ranking.js）
 const sound = new Sound();
 const reels = new Reels($('#reels'));
 const lcd = new LCD($('#lcd'));
@@ -178,9 +180,10 @@ function clearRun(quiet = false) {
   D.stats.clears++;
   D.runs.unshift({ target: run.target, rpm: run.rpm, g: run.games, ok: run.ok, miss: run.miss, at, t, auto });
   if (D.runs.length > 50) D.runs.length = 50;
-  G.last = { run, key, tkey, at, g: G1, t: T1 };
+  G.last = { run, key, tkey, at, g: G1, t: T1, world: null };
   saveRun();
   store.save(true);
+  sendWorld(G.last);
   if (quiet) return;
   const newBest = G1.newBest || !!(T1 && T1.newBest);
   Object.assign(lcd.info, {
@@ -200,6 +203,170 @@ function clearRun(quiet = false) {
   vibrate([30, 50, 30, 50, 80]);
   updatePanel();
   setTimeout(() => { if (G.phase === 'clear') openResult(); }, 2600);
+}
+
+/* ---------------- グローバルランキング ---------------- */
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** グローバルランキングに出せる、端末にある自己ベスト（手で止めた・タイムあり）。ゲーム数 → タイム → 先の順 */
+function localWorldBest(board) {
+  const k = board; // boardKey と recordKey は同じ形（目標_速さ）
+  const all = [...(D.records[k] || []), ...(D.times[k] || [])].filter((e) => e.t != null && !e.auto);
+  all.sort((a, b) => a.g - b.g || a.t - b.t || a.at - b.at);
+  return all[0] || null;
+}
+
+/** クリアした記録をグローバルランキングに送る（名前を決めていれば自動で） */
+function sendWorld(L) {
+  if (!worldOn || !L) return;
+  const r = L.run;
+  if (r.auto) L.world = { state: 'auto' };
+  else if (r.time == null) L.world = { state: 'untimed' };
+  else if (!world.name) L.world = { state: 'noname' };
+  else {
+    L.world = { state: 'sending' };
+    world.P.pending = true; // 送りそびれたら、次に開いたときに送る
+    store.save(true);
+    world.submit(boardKey(r.target, r.rpm), r.games, r.time)
+      .then((res) => { L.world = { state: 'done', ...res }; world.P.pending = false; store.save(true); })
+      .catch((e) => { L.world = { state: 'error', msg: e.message }; })
+      .finally(() => renderWorldBox(L));
+  }
+  renderWorldBox(L);
+}
+
+/** 名前の入力欄 */
+const nameForm = (id, label) => `<div class="nameForm"><input id="${id}" maxlength="${NAME_MAX * 2}" placeholder="名前（${NAME_MAX} 文字まで）" value="${esc(world.name)}" autocomplete="nickname" enterkeyhint="done"><button class="sbtn go" data-act="${id}">${label}</button></div><p class="nameErr" hidden></p>`;
+
+/** 名前を決めて、端末の自己ベストをまとめて送る */
+async function registerName(input, btn) {
+  const err = input.parentElement.nextElementSibling;
+  btn.disabled = true;
+  err.hidden = true;
+  try {
+    const first = !world.name;
+    await world.setName(input.value);
+    if (first) await world.syncAll(localWorldBest);
+    return true;
+  } catch (e) {
+    err.textContent = e.code === 'name' ? e.message : `送れませんでした（${e.message}）。通信を確かめて、もう一度`;
+    err.hidden = false;
+    return false;
+  } finally { btn.disabled = false; }
+}
+
+/** 結果画面のグローバルランキングの欄 */
+function renderWorldBox(L) {
+  const box = document.querySelector('#rWorld');
+  if (!box || G.last !== L || !L.world) return;
+  const W = L.world;
+  const r = L.run;
+  const tm = (e) => `${e.g}G・${fmtTime(e.t)}`;
+  let h = '';
+  if (W.state === 'auto') h = '<p>自動停止を使ったチャレンジは、グローバルランキングの対象外です。</p>';
+  else if (W.state === 'untimed') h = '<p>タイムを計っていないチャレンジは、グローバルランキングの対象外です。</p>';
+  else if (W.state === 'sending') h = '<p>送っています…</p>';
+  else if (W.state === 'error') h = `<p>送れませんでした（${esc(W.msg)}）。次に開いたときに、もう一度送ります。</p><button class="sbtn" data-act="wRetry">もう一度送る</button>`;
+  else if (W.state === 'noname') h = `<p>名前を決めると、この記録をグローバルランキングに載せられます。名前はみんなに公開されます。端末にあるほかの自己ベストもまとめて送ります。</p>${nameForm('wName', '登録')}`;
+  else if (W.state === 'done') {
+    const mine = W.mine;
+    h = `<div class="wRank">${W.rank ? `<b>${W.rank}</b>位` : '-'}<small> / ${W.total}人</small></div>
+      <p>${W.updated && W.prev ? `自己ベストを更新して登録しました（これまで ${tm(W.prev)}）` : W.updated || W.same ? 'この記録を登録しました' : mine ? `登録ずみの記録（${tm(mine)}）のほうが上なので、そのままです` : '登録できませんでした'}</p>
+      <p class="dim">${esc(world.name)} として登録</p>`;
+  }
+  box.innerHTML = `<h3>グローバルランキング（${r.target}回・${speedName(r.rpm)}）</h3>${h}<button class="sbtn" data-act="wOpen">ランキングを見る</button>`;
+  box.querySelector('[data-act="wOpen"]').addEventListener('click', () => openRanking(r.target, r.rpm));
+  box.querySelector('[data-act="wRetry"]')?.addEventListener('click', () => sendWorld(L));
+  const b = box.querySelector('[data-act="wName"]');
+  if (b) {
+    const input = box.querySelector('#wName');
+    const go = async () => { if (await registerName(input, b)) sendWorld(L); };
+    b.addEventListener('click', go);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  }
+}
+
+/** グローバルランキングの画面 */
+const rankSel = { target: 20, rpm: 80 };
+function openRanking(target, rpm) {
+  rankSel.target = target ?? (run ? run.target : D.settings.target);
+  rankSel.rpm = rpm ?? (run ? run.rpm : D.settings.rpm);
+  if (!worldOn) {
+    openSheet('グローバルランキング', '<p>グローバルランキングは準備中です。</p>');
+    return;
+  }
+  const html = `
+    <div class="rkPick">
+      <div class="seg6" id="rkT">${TARGETS.map((n) => `<button data-v="${n}">${n}回</button>`).join('')}</div>
+      <div class="seg6" id="rkS">${SPEEDS.map((p) => `<button data-v="${p.rpm}">${p.name}</button>`).join('')}</div>
+    </div>
+    <div id="rkMe" class="gbox"></div>
+    <div id="rkList"></div>
+    <p class="dim">ゲーム数の少ない順。同じならタイムの短い順、それも同じなら先に登録した人が上。1 人 1 件（いちばんよい記録）。自動停止を使ったチャレンジは対象外です。</p>`;
+  openSheet('グローバルランキング', html, (b) => {
+    b.querySelector('#rkT').addEventListener('click', (e) => { const x = e.target.closest('button'); if (x) { rankSel.target = Number(x.dataset.v); loadRanking(); } });
+    b.querySelector('#rkS').addEventListener('click', (e) => { const x = e.target.closest('button'); if (x) { rankSel.rpm = Number(x.dataset.v); loadRanking(); } });
+    loadRanking();
+  });
+}
+
+let rankReq = 0;
+async function loadRanking(fresh = false) {
+  const body = $('#sheetBody');
+  const list = body.querySelector('#rkList');
+  if (!list) return;
+  body.querySelectorAll('#rkT button').forEach((x) => x.classList.toggle('sel', Number(x.dataset.v) === rankSel.target));
+  body.querySelectorAll('#rkS button').forEach((x) => x.classList.toggle('sel', Number(x.dataset.v) === rankSel.rpm));
+  renderRankMe(null);
+  const key = boardKey(rankSel.target, rankSel.rpm);
+  const req = ++rankReq;
+  list.innerHTML = '<p class="dim">読み込み中…</p>';
+  let d;
+  try { d = await world.board(key, { fresh }); } catch (e) {
+    if (req !== rankReq) return;
+    list.innerHTML = `<p>読み込めませんでした（${esc(e.message)}）。</p><button class="sbtn" id="rkRetry">もう一度</button>`;
+    list.querySelector('#rkRetry').addEventListener('click', () => loadRanking(true));
+    return;
+  }
+  if (req !== rankReq || !body.contains(list)) return;
+  const row = (e, rank) => `<tr class="${e.uid === world.uid ? 'me' : ''}"><td class="n">${rank}</td><td class="nm">${esc(e.name)}</td><td class="n"><b>${e.g}G</b></td><td class="n">${fmtTime(e.t)}</td></tr>`;
+  const rows = d.top.map((e, i) => row(e, i + 1)).join('');
+  const meOut = d.mine && !d.top.some((e) => e.uid === d.mine.uid) ? `<tr class="gap"><td colspan="4">…</td></tr>${row(d.mine, d.rank)}` : '';
+  list.innerHTML = d.top.length
+    ? `<p class="dim">${rankSel.target}回・${speedName(rankSel.rpm)}　登録 ${d.total}人${d.total > LIMIT ? `（上位 ${LIMIT}人を表示）` : ''}</p>
+      <table class="rank world"><tr><th class="n">順位</th><th>名前</th><th class="n">ゲーム数</th><th class="n">タイム</th></tr>${rows}${meOut}</table>`
+    : '<p class="dim">まだだれも登録していません。</p>';
+  renderRankMe(d);
+}
+
+const syncTried = new Set();
+/** ランキングの画面の「あなた」の欄 */
+function renderRankMe(d) {
+  const box = $('#sheetBody').querySelector('#rkMe');
+  if (!box) return;
+  const local = localWorldBest(boardKey(rankSel.target, rankSel.rpm));
+  if (!world.name) {
+    box.innerHTML = `<p>名前を決めると、端末にある自己ベスト（手で止めた・タイムのある記録）をまとめて送ります。名前はみんなに公開されます。</p>${nameForm('rkName', '登録')}`;
+  } else {
+    const me = d && d.mine ? `<b>${d.rank}位</b>（${d.mine.g}G・${fmtTime(d.mine.t)}）` : d ? (local ? '未登録（送りそびれ）' : 'このチャレンジの記録はまだありません') : '';
+    box.innerHTML = `<div class="meLine"><span>あなた：<b>${esc(world.name)}</b>　${me}</span><button class="sbtn" data-act="rkEdit">名前を変える</button></div>
+      <div class="edit" hidden>${nameForm('rkName', '変更')}</div>`;
+    box.querySelector('[data-act="rkEdit"]').addEventListener('click', () => { box.querySelector('.edit').hidden = false; box.querySelector('#rkName').focus(); });
+    const key = boardKey(rankSel.target, rankSel.rpm);
+    if (d && !d.mine && local && !syncTried.has(key)) {
+      // 送りそびれた記録があれば送る（1 回だけ）
+      syncTried.add(key);
+      world.syncAll(localWorldBest).then(() => loadRanking(true)).catch(() => {});
+    }
+  }
+  const b = box.querySelector('[data-act="rkName"]');
+  if (b) {
+    const input = box.querySelector('#rkName');
+    const go = async () => { if (await registerName(input, b)) loadRanking(true); };
+    b.addEventListener('click', go);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  }
 }
 
 /* ---------------- 1 ゲームの流れ ---------------- */
@@ -395,6 +562,7 @@ $('#bNew').addEventListener('click', () => {
   startRun(D.settings.target, D.settings.rpm);
 });
 $('#bSpHelp').addEventListener('click', () => openHelp());
+$('#bSpRank').addEventListener('click', () => openRanking(D.settings.target, D.settings.rpm));
 
 /* ---------------- シート（設定・データ・遊び方・結果） ---------------- */
 
@@ -412,6 +580,7 @@ $('#sheet').addEventListener('pointerdown', (e) => { if (e.target.id === 'sheet'
 $('#bMenu').addEventListener('click', () => { sound.unlock(D.settings.silentPlay); openSettings(); });
 $('#bData').addEventListener('click', () => openData());
 $('#bHelp').addEventListener('click', () => openHelp());
+$('#bRank').addEventListener('click', () => openRanking());
 
 function openSettings() {
   const s = D.settings;
@@ -420,11 +589,12 @@ function openSettings() {
     <div class="row"><label>押しタイミングの補正 <b id="vLag">${s.lag}</b> ms<small>画面の表示遅れの分だけ、押した時刻を前にずらします。ずれが「遅い」に片寄るなら増やす、「早い」なら減らす</small></label>
       <input type="range" id="sLag" min="-40" max="100" step="5" value="${s.lag}"></div>
     ${tg('dimOthers', '7 以外の図柄を薄くする', 'ほかの図柄を小さく薄い白黒にして、赤7・青7 だけをくっきり見せます')}
-    ${tg('autoStop', '残りのリールを自動で止める', 'ビタ押しのリールを止めたら、あとの 2 本は自動で止まります')}
+    ${tg('autoStop', '残りのリールを自動で止める', 'ビタ押しのリールを止めたら、あとの 2 本は自動で止まります。使ったチャレンジのタイムは別のランキングで、グローバルランキングには載りません')}
     <div class="row"><label>BGM の音量</label><input type="range" id="sBgm" min="0" max="1" step="0.05" value="${s.bgmVol}"></div>
     <div class="row"><label>効果音の音量</label><input type="range" id="sSe" min="0" max="1" step="0.05" value="${s.seVol}"></div>
     ${tg('silentPlay', '消音スイッチ中も鳴らす', 'iPhone（iOS 17 以降）。次のタッチから有効')}
     ${tg('haptics', '振動', 'Android のみ')}
+    ${worldOn ? `<div class="row"><label>グローバルランキングの名前<small>${world.name ? esc(world.name) : 'まだ決めていません'}</small></label><button class="sbtn" id="sName">${world.name ? '変える' : '決める'}</button></div>` : ''}
     <button class="wbtn" id="sTitle">タイトルへ戻る</button>
     <button class="wbtn danger" id="sReset">記録をすべて消す</button>`;
   openSheet('設定', html, (b) => {
@@ -437,6 +607,7 @@ function openSettings() {
       reels.dimOthers = s.dimOthers;
     }));
     b.querySelector('#sTitle').addEventListener('click', () => { if (G.phase === 'spin' || G.phase === 'settle') return; showTitle(); });
+    b.querySelector('#sName')?.addEventListener('click', () => openRanking());
     b.querySelector('#sReset').addEventListener('click', (e) => {
       // confirm() が使えない環境もあるので、2 回押しで確定
       const el = e.currentTarget;
@@ -534,6 +705,7 @@ function openResult() {
       <div class="card"><span>押し順ミス</span><b>${r.miss}回</b></div>
       <div class="card"><span>1G あたり</span><b>${t != null ? `${(t / r.games / 1000).toFixed(2)}秒` : '-'}</b></div>
     </div>
+    ${worldOn ? '<div id="rWorld" class="gbox"></div>' : ''}
     <h3>ずれ（このチャレンジ）</h3>${offBars(r.ok, offAll)}
     ${tip ? `<p style="color:#ffd98a;font-size:12px">${tip}</p>` : ''}
     <h3>ゲーム数ランキング（${what}）</h3>
@@ -545,6 +717,7 @@ function openResult() {
     b.querySelector('#rAgain').addEventListener('click', () => { closeSheet(); startRun(r.target, r.rpm); });
     b.querySelector('#rTitle').addEventListener('click', () => showTitle());
     b.querySelector('#rShare').addEventListener('click', (e) => share(r, L, e.currentTarget));
+    renderWorldBox(L);
   });
 }
 
@@ -557,6 +730,7 @@ function shareText(r, L) {
     `${r.target}回成功まで ${r.games}G${r.time != null ? `／タイム ${fmtTime(r.time)}` : ''}`,
     `（${speedName(r.rpm)}${autoTag(r.auto)}・成功率 ${pct(r.ok, r.games)}）`,
     ...(nb.length ? [`自己ベスト更新！（${nb.join('・')}）`] : []),
+    ...(L.world && L.world.state === 'done' && L.world.rank ? [`グローバルランキング ${L.world.rank}位／${L.world.total}人`] : []),
     url,
   ].join('\n');
 }
@@ -594,6 +768,9 @@ function openHelp() {
     <p>時計は<b>最初にレバーを引いた瞬間</b>に動き出し、<b>最後の成功を決めた停止ボタンを押した瞬間</b>に止まります。下のパネルの TIME がいまのタイムです。</p>
     <p>設定・データ・遊び方を開いている間も時計は進みます。アプリを閉じている間（ほかのアプリに切りかえたとき）とタイトル画面の間だけ止まり、次にレバーを引いたときに再開します（ゲームの途中で戻ってきたときは、すぐに再開）。</p>
     <p>⚙ の「残りのリールを自動で止める」を一度でも使ったチャレンジのタイムは、<b>自動停止</b>の別のランキングになります。</p>
+    ${worldOn ? `<h3>グローバルランキング</h3>
+    <p>🏆 で、みんなの記録と比べられます。目標 × 速さごとに、<b>ゲーム数の少ない順</b>、同じなら<b>タイムの短い順</b>、それも同じなら<b>先に登録した人</b>が上。1 人 1 件で、いちばんよい記録が載ります。</p>
+    <p>名前を決めると、クリアするたびに記録を自動で送ります（よい記録のときだけ書きかわります）。自動停止を使ったチャレンジは対象外です。名前はあとから変えられます。この端末の記録を消しても、ランキングに載った記録は残ります。</p>` : ''}
     <h3>段の名前</h3>
     <table>
       ${ROWS.map((R) => `<tr><td><b>${R.name}</b></td><td>${{ '-2': '上段のすぐ上。窓の上のふちに少しだけ見えるところ', '-1': '窓のいちばん上', 0: '窓のまんなか', 1: '窓のいちばん下', 2: '下段のすぐ下。窓の下のふちに少しだけ見えるところ' }[R.row]}</td></tr>`).join('')}
@@ -607,7 +784,7 @@ function openHelp() {
     <h3>リール配列</h3>
     <p style="color:#999;font-size:12px">20 コマ。番号はいちばん下が 1。リールは下向きに回るので、中段には番号の大きいコマが次々に来ます（20 の次は 1）。赤7 はどのリールも 16 番、青7 は左 10 番・中 6 番・右 2 番。</p>
     <div class="strip"><div></div><div>左</div><div>中</div><div>右</div>${rows}</div>
-    <p style="color:#999;font-size:12px;margin-top:16px">記録はこの端末（ブラウザ）の中にだけ保存されます。友だちと競うときは結果画面の「シェア」で。<br>名前・図柄・演出・音はオリジナルです。BGM・効果音は「おとだけ／かなでる」の作曲・効果音エンジンで作りました。</p>`;
+    <p style="color:#999;font-size:12px;margin-top:16px">記録はこの端末（ブラウザ）の中に保存されます${worldOn ? '（グローバルランキングに送るのは、名前・ゲーム数・タイムだけ）' : ''}。<br>名前・図柄・演出・音はオリジナルです。BGM・効果音は「おとだけ／かなでる」の作曲・効果音エンジンで作りました。</p>`;
   openSheet('遊び方', html);
 }
 
@@ -624,6 +801,8 @@ function frame() {
 
 /* ---------------- 起動 ---------------- */
 
+// Firebase の設定がまだなら、ランキングのボタンを出さない
+if (!worldOn) { $('#bRank').classList.add('hidden'); $('#bSpRank').classList.add('hidden'); }
 reels.dimOthers = D.settings.dimOthers;
 reels.reels.forEach((r, i) => { r.stopIdx = D.reelPos?.[i] ?? 4; });
 if (run && run.finished) { run = null; saveRun(); }
@@ -634,8 +813,10 @@ sound.loadManifest();
 updatePanel();
 showTitle();
 requestAnimationFrame(frame);
+// 送りそびれた記録があれば送る
+if (worldOn && world.name && world.P.pending) world.syncAll(localWorldBest).catch(() => {});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // デバッグ・テスト用
-window.__comet = { get run() { return run; }, G, D, reels, lcd, sound, startRun, showTitle, N, missionText, rowName, symName, newStats, ROW_KEYS };
+window.__comet = { get run() { return run; }, G, D, reels, lcd, sound, startRun, showTitle, N, missionText, rowName, symName, newStats, ROW_KEYS, world, openRanking };

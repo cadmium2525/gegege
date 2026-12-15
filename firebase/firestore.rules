@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// COMET RUSH ビタ押しチャレンジ：グローバルランキング（Firestore のセキュリティルール）
+//
+//   boards/{目標_速さ}/entries/{プレイヤーの uid}
+//     1 人 1 件。その人のいちばんよい記録だけを置く。
+//     name：名前　g：クリアまでのゲーム数　t：タイム（ms）　at：登録した時刻（サーバーの時計）
+//     score = g × 10^9 + t（小さいほど上。ゲーム数が少ない順、同じならタイムの短い順）
+//
+// 読むのはだれでも。書けるのは、匿名ログインした本人の欄だけ。消すことはできない。
+// 書きかえは「よりよい記録」か「名前だけの変更」のときだけ。
+// ※ ゲームはブラウザの中で動くので、ここで止められるのはありえない値だけ（不正を完全には防げない）
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /boards/{board}/entries/{uid} {
+      allow read: if true;
+      allow create: if mine(uid) && valid(board, request.resource.data)
+        && request.resource.data.at == request.time;
+      allow update: if mine(uid) && valid(board, request.resource.data) && (
+        (request.resource.data.score < resource.data.score && request.resource.data.at == request.time)
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+      );
+      allow delete: if false;
+    }
+  }
+
+  function mine(uid) {
+    return request.auth != null && request.auth.uid == uid;
+  }
+
+  function valid(board, d) {
+    return board.matches('^(10|20|50)_(80|65|50)$')
+      && d.keys().hasOnly(['name', 'g', 't', 'score', 'at'])
+      && d.keys().hasAll(['name', 'g', 't', 'score', 'at'])
+      && d.name is string && d.name.size() >= 1 && d.name.size() <= 12
+      && d.name.matches('^[^\\x00-\\x1F<>]+$')
+      && d.g is int && d.g >= int(board.split('_')[0]) && d.g <= 99999
+      // 1 ゲームは、どんなに速くても 0.3 秒はかかる
+      && d.t is int && d.t >= d.g * 300 && d.t < 1000000000
+      && d.score == d.g * 1000000000 + d.t;
+  }
+}

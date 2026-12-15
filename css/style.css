@@ -161,3 +161,23 @@ button { font-family: inherit; touch-action: manipulation; }
 .symU { background: rgba(60, 140, 255, 0.28); }
 .strip img.sym7 { background: #ffc4c4; }
 .strip img.symU { background: #c2d9ff; }
+/* グローバルランキング */
+.gbox { background: #0e0d18; border: 1px solid #2f2a4a; border-radius: 10px; padding: 4px 10px 10px; margin-top: 12px; }
+.gbox h3 { margin-top: 8px !important; }
+.gbox p { margin: 4px 0; font-size: 13px; }
+.gbox .wRank { text-align: center; font-size: 15px; color: #ccc; }
+.gbox .wRank b { font-size: 40px; color: #7fe9ff; font-variant-numeric: tabular-nums; }
+.dim { color: #999; font-size: 12px; }
+.sbtn { height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #554; background: #2a2236; color: #fff; font-weight: 800; font-size: 13px; white-space: nowrap; }
+.sbtn.go { background: linear-gradient(#ffb347, #ff6a00); border: none; }
+.sbtn:disabled { opacity: 0.5; }
+.gbox > .sbtn { margin-top: 6px; }
+.nameForm { display: flex; gap: 6px; margin-top: 6px; }
+.nameForm input { flex: 1; min-width: 0; height: 36px; font-size: 16px; padding: 0 10px; border-radius: 8px; border: 1px solid #555; background: #1b1928; color: #fff; -webkit-user-select: text; user-select: text; }
+.nameErr { color: #ff8a8a; font-size: 12px; margin: 4px 0 0; }
+.meLine { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; font-size: 13px; }
+.rkPick { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.rkPick .seg6 button { min-width: 72px; }
+.rank.world td.nm { max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank.world tr.gap td { text-align: center; color: #666; border-bottom: none; padding: 0; }
+.spLinks { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }

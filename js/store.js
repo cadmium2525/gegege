@@ -25,6 +25,7 @@ export function defaults() {
     runs: [], // クリアした記録（新しい順）
     stats: newStats(),
     reelPos: [4, 4, 4],
+    player: { name: '', uid: null, refresh: null, pending: false, boards: [] }, // グローバルランキング（名前・匿名ログイン）
   };
 }
 
@@ -55,9 +56,10 @@ export class Store {
   }
   /** 記録をすべて消す（設定は残す） */
   reset() {
-    const s = this.data.settings;
+    const { settings, player } = this.data;
     this.data = defaults();
-    this.data.settings = s;
+    this.data.settings = settings;
+    if (player) this.data.player = { ...player, pending: false }; // ランキングの名前はそのまま（載った記録はサーバーに残る）
     this.save(true);
   }
 }
