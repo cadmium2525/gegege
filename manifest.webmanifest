@@ -1,7 +1,7 @@
 {
   "name": "コメットラッシュ",
   "short_name": "コメット",
-  "description": "技術介入型 A+ART のオリジナル・スロット",
+  "description": "7 をビタ押しして、決めた回数の成功までのゲーム数を競うオリジナルのスロット風ゲーム",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

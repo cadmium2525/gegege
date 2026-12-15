@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="コメット">
 <title>コメットラッシュ</title>
-<meta name="claude:search" content="スマホで遊ぶオリジナルのパチスロ（スロットマシン）ゲーム。レバーと3つの停止ボタンでリールを止め、目押しやビタ押しでボーナスやART（コメットラッシュ）を狙う。夜空と彗星がテーマの筐体に、液晶演出・告知ランプ・データカウンター付き。">
+<meta name="claude:search" content="スマホで遊ぶオリジナルのビタ押し練習ゲーム（パチスロ風）。毎ゲームランダムに出るミッション（赤7・青7を枠上〜枠下のどこに止めるか）どおりにリールをすべりなしで止め、決めた回数の成功までにかかったゲーム数を競う。夜空と彗星がテーマの筐体、自己ベスト・ずれの分析・結果のシェア付き。">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -20,34 +20,23 @@
   <div id="cab">
     <header id="top">
       <button class="ic" id="bMenu" aria-label="設定">⚙</button>
-      <div id="title">COMET RUSH<small>技術介入 A+ART</small></div>
+      <div id="title">COMET RUSH<small>ビタ押しチャレンジ</small></div>
       <button class="ic" id="bData" aria-label="データ">▦</button>
       <button class="ic" id="bHelp" aria-label="遊び方">？</button>
     </header>
     <div id="lcdWrap"><canvas id="lcd"></canvas></div>
     <div id="reelWrap"><canvas id="reels"></canvas></div>
     <div id="panel">
-      <div class="seg"><span>CREDIT</span><b id="dCredit">0</b></div>
-      <div class="seg"><span>PAY</span><b id="dPay">0</b></div>
-      <div class="seg wide"><span id="dInfoL">GAME</span><b id="dInfo">0</b></div>
-      <div class="betlamp"><i id="l1"></i><i id="l2"></i><i id="l3"></i></div>
+      <div class="seg"><span>GAME</span><b id="dGame">0</b></div>
+      <div class="seg ok"><span>SUCCESS</span><b id="dOk">0</b><em id="dTarget">/20</em></div>
+      <div class="seg best"><span>BEST</span><b id="dBest">---</b></div>
     </div>
     <div id="controls">
-      <div id="rowA">
-        <button id="bBet" class="btn bet">MAX<br>BET</button>
-        <div id="purse">
-          <div>持ちメダル <b id="dPool">0</b></div>
-          <div>差枚 <b id="dDiff">0</b></div>
-        </div>
-        <button id="bLend" class="btn lend">メダル<br>貸出</button>
-      </div>
-      <div id="rowB">
-        <button id="bLever" class="lever" aria-label="レバー"><span>LEVER</span></button>
-        <div id="stops">
-          <button class="stop" data-r="0" aria-label="左停止"><i></i></button>
-          <button class="stop" data-r="1" aria-label="中停止"><i></i></button>
-          <button class="stop" data-r="2" aria-label="右停止"><i></i></button>
-        </div>
+      <button id="bLever" class="lever" aria-label="レバー"><span>LEVER</span></button>
+      <div id="stops">
+        <button class="stop" data-r="0" aria-label="左停止"><i></i></button>
+        <button class="stop" data-r="1" aria-label="中停止"><i></i></button>
+        <button class="stop" data-r="2" aria-label="右停止"><i></i></button>
       </div>
     </div>
   </div>
@@ -63,11 +52,16 @@
 <div id="splash">
   <div class="spIn">
     <div class="spLogo">COMET RUSH</div>
-    <div class="spSub">コメットラッシュ ― 技術介入型 A+ART</div>
-    <button id="bStartBig" class="btn start">BIG ビタ押しで遊ぶ</button>
-    <p class="spMode">ずっと BIG。中の赤7を枠下・左の赤7を上段・右の赤7を中段にビタ押し</p>
-    <button id="bStartNormal" class="btn start sub">通常台で遊ぶ</button>
-    <p class="spNote">音が出ます。iPhone は消音スイッチがオンだと鳴りません（設定で変更できます）。<br>Safari の共有 →「ホーム画面に追加」で全画面になります。</p>
+    <div class="spSub">ビタ押しチャレンジ</div>
+    <p class="spLead">毎ゲーム出るミッションどおりに 7 をビタ押し。<br>決めた回数の成功までに<b>何ゲームかかるか</b>を競います。</p>
+    <div class="spPick"><span>目標</span><div class="seg6" id="spTarget"></div></div>
+    <div class="spPick"><span>速さ</span><div class="seg6" id="spSpeed"></div></div>
+    <p class="spBest" id="spBest"></p>
+    <button id="bContinue" class="btn start hidden">つづける</button>
+    <p class="spCont hidden" id="spCont"></p>
+    <button id="bNew" class="btn start">スタート</button>
+    <button id="bSpHelp" class="link">遊び方・ルール</button>
+    <p class="spNote">音が出ます。iPhone は消音スイッチがオンだと鳴りません（⚙ で変更できます）。<br>Safari の共有 →「ホーム画面に追加」で全画面になります。</p>
   </div>
 </div>
 

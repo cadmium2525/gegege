@@ -7,34 +7,6 @@
    25.6
   ]
  },
- "bgm_reg": {
-  "file": "bgm_reg.mp3",
-  "gain": 0.85,
-  "loop": [
-   0,
-   17.142857
-  ]
- },
- "bgm_art": {
-  "file": "bgm_art.mp3",
-  "gain": 0.8,
-  "loop": [
-   0,
-   30
-  ]
- },
- "bgm_chance": {
-  "file": "bgm_chance.mp3",
-  "gain": 0.75,
-  "loop": [
-   0,
-   14.117647
-  ]
- },
- "se_bet": {
-  "file": "se_bet.mp3",
-  "gain": 0.7
- },
  "se_lever": {
   "file": "se_lever.mp3",
   "gain": 1
@@ -47,33 +19,9 @@
   "file": "se_stop3.mp3",
   "gain": 0.95
  },
- "se_pay": {
-  "file": "se_pay.mp3",
-  "gain": 0.45
- },
- "se_navi": {
-  "file": "se_navi.mp3",
-  "gain": 0.6
- },
- "se_kokuchi": {
-  "file": "se_kokuchi.mp3",
+ "se_best": {
+  "file": "se_best.mp3",
   "gain": 1
- },
- "se_replay": {
-  "file": "se_replay.mp3",
-  "gain": 0.7
- },
- "se_tenpai": {
-  "file": "se_tenpai.mp3",
-  "gain": 0.8
- },
- "se_rare": {
-  "file": "se_rare.mp3",
-  "gain": 0.85
- },
- "se_meteor": {
-  "file": "se_meteor.mp3",
-  "gain": 0.6
  },
  "se_bita_cut": {
   "file": "se_bita_cut.mp3",
@@ -87,24 +35,12 @@
   "file": "se_bita_ng.mp3",
   "gain": 0.7
  },
- "se_artadd": {
-  "file": "se_artadd.mp3",
-  "gain": 0.85
- },
- "se_end": {
-  "file": "se_end.mp3",
-  "gain": 0.8
- },
- "se_artwin": {
-  "file": "se_artwin.mp3",
+ "se_clear": {
+  "file": "se_clear.mp3",
   "gain": 0.9
  },
  "se_fanfare_big": {
   "file": "se_fanfare_big.mp3",
-  "gain": 1
- },
- "se_fanfare_reg": {
-  "file": "se_fanfare_reg.mp3",
   "gain": 1
  }
 }

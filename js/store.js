@@ -1,42 +1,49 @@
 /*
- * 端末内（localStorage）への保存：設定・メダル・データカウンター・台の状態。
+ * 端末内（localStorage）への保存：設定・いまのチャレンジ・自己ベスト・これまでの記録。
  */
-const KEY = 'cometrush.v1';
+const KEY = 'cometrush.v2';
+const OLD_KEY = 'cometrush.v1'; // 通常台があったころの保存。音量などの設定だけ引きつぐ
+
+export const ROW_KEYS = [-2, -1, 0, 1, 2];
+
+export function newStats() {
+  const nk = () => ({ n: 0, ok: 0 });
+  return {
+    games: 0, ok: 0, miss: 0, clears: 0,
+    reel: [0, 1, 2].map(() => ({ n: 0, ok: 0, off: {} })),
+    row: Object.fromEntries(ROW_KEYS.map((r) => [r, nk()])),
+    sym: { 7: nk(), U: nk() },
+  };
+}
 
 export function defaults() {
   return {
-    settings: { setting: 'random', bgmVol: 0.7, seVol: 0.9, rpm: 80, lag: 20, wait: true, autoBet: true, silentPlay: false, haptics: true, notice: 'lamp', mode: 'big', bitaFreq: 0 },
-    hidden: 1 + Math.floor(Math.random() * 6),
-    wallet: { credit: 0, pool: 0, lent: 0 },
+    settings: { bgmVol: 0.7, seVol: 0.9, lag: 20, dimOthers: true, autoStop: false, silentPlay: false, haptics: true, target: 20, rpm: 80 },
+    run: null, // いまのチャレンジ（challenge.js の Run.snapshot()）
+    records: {}, // 自己ベスト：{ '20_80': [{ g, ok, miss, at }, ...] } ゲーム数の少ない順に 10 件
+    runs: [], // クリアした記録（新しい順）
     stats: newStats(),
-    machine: null,
-    bigStats: newBigStats(),
-    bigMachine: null,
-    notice: null,
-    lastNav: null,
+    reelPos: [4, 4, 4],
   };
 }
 
-export function newStats() {
-  return {
-    games: 0, since: 0, big: 0, reg: 0, artFirst: 0, artGames: 0, in: 0, out: 0,
-    counts: { BELL: 0, CHERRY: 0, SUIKA: 0, REPLAY: 0, CHANCE: 0, BITA: 0, BITA_OK: 0 },
-    history: [], slump: [0], diff: 0, maxDiff: 0, minDiff: 0,
-  };
-}
-
-/** BIG ビタ押しモードのデータ：通常台と同じ形に、挑戦ごとの成功数・ずれの分布を足したもの */
-export function newBigStats() {
-  const one = () => ({ n: 0, ok: 0, order: 0, off: {} });
-  return { ...newStats(), bita: { C: one(), L: one(), R: one() }, cur: { n: 0, ok: 0 }, best: 0 };
-}
+export const recordKey = (target, rpm) => `${target}_${rpm}`;
 
 export class Store {
   constructor() {
-    let d = null;
-    try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
+    const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
     const def = defaults();
-    this.data = d ? { ...def, ...d, settings: { ...def.settings, ...(d.settings || {}) }, stats: { ...newStats(), ...(d.stats || {}) }, bigStats: { ...newBigStats(), ...(d.bigStats || {}) } } : def;
+    const d = read(KEY);
+    if (d) {
+      const stats = { ...newStats(), ...(d.stats || {}) };
+      this.data = { ...def, ...d, settings: { ...def.settings, ...(d.settings || {}) }, stats };
+    } else {
+      this.data = def;
+      const old = read(OLD_KEY);
+      if (old && old.settings) {
+        for (const k of ['bgmVol', 'seVol', 'lag', 'silentPlay', 'haptics']) if (old.settings[k] != null) def.settings[k] = old.settings[k];
+      }
+    }
     this.timer = 0;
   }
   save(now = false) {
@@ -44,10 +51,11 @@ export class Store {
     const f = () => { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 容量不足など */ } };
     if (now) f(); else this.timer = setTimeout(f, 200);
   }
-  reset(keepSettings = true) {
+  /** 記録をすべて消す（設定は残す） */
+  reset() {
     const s = this.data.settings;
     this.data = defaults();
-    if (keepSettings) this.data.settings = s;
+    this.data.settings = s;
     this.save(true);
   }
 }
