@@ -1,7 +1,7 @@
 /*
  * コメットラッシュ：画面と操作。台の中身は machine.js、絵は reels.js / lcd.js、音は audio.js。
  */
-import { Machine, STRIPS, SYMBOL_NAMES, BIG_MAX, REG_MAX, BIG_DEN, REG_DEN, tenpai, PAY, ROLES, evaluate, N } from './machine.js';
+import { Machine, STRIPS, SYMBOL_NAMES, BIG_MAX, REG_MAX, BIG_DEN, REG_DEN, tenpai, PAY, ROLES, evaluate, N, stripNo } from './machine.js';
 import { Reels } from './reels.js';
 import { LCD } from './lcd.js';
 import { Sound } from './audio.js';
@@ -241,7 +241,7 @@ function leverEffects(g) {
   if (g.state !== 'NORMAL') return;
   const hot = !!g.newBonus || g.events.some((e) => e.type === 'artWin');
   const r = Math.random();
-  if (g.small === 'CHERRY_MID') {
+  if (g.small === 'CHERRY_BIG') {
     reels.flash = { kind: 'rainbow', t0: now(), dur: 1200 };
     lcd.meteor(6, '#ffe066');
     sound.play('se_rare', { delay: 0.05 });
@@ -265,7 +265,7 @@ function lightLamp(when) {
   reels.flash = { kind: 'flash', t0: now(), dur: 900 };
   sound.play('se_kokuchi');
   lcd.burst('#ffe066');
-  lcd.info.aim = '7 か BAR を狙え！';
+  lcd.info.aim = '赤7 か BAR を狙え！';
   refreshScene();
   vibrate([20, 40, 20]);
   store.save();
@@ -331,7 +331,8 @@ function settle() {
   // 役のカウント
   if (!big) {
     for (const r of res.roles) if (st.counts[r.name] != null) st.counts[r.name]++;
-    if (res.roles.some((r) => r.name === 'CHERRY_MID')) st.counts.CHERRY++;
+    // チェリー揃いもチェリーとして数える（上段チェリーが一緒にそろったときは 1 回だけ）
+    if (res.roles.some((r) => r.name === 'CHERRY_BIG') && !res.roles.some((r) => r.name === 'CHERRY')) st.counts.CHERRY++;
   } else if (res.bita) {
     // BIG ビタ押しモード：挑戦ごとの成功数と、ずれ（コマ）の分布
     const b = st.bita[res.bita.id];
@@ -341,16 +342,16 @@ function settle() {
     else if (!res.bita.first) b.order++;
     else b.off[res.bita.offset] = (b.off[res.bita.offset] || 0) + 1;
   } else if (res.pay) st.counts.BELL++;
-  // 当たったラインを光らせる（リーチ目は光らせない：自分で見抜く）
+  // 当たったラインを光らせる（リーチ目は光らせない：自分で見抜く。左リールだけのチェリーとチャンス目も光らせない）
   const won = res.roles.filter((r) => !ROLES[r.name].rm);
-  const lines = won.flatMap((r) => r.lines);
-  if (lines.length && res.showLines !== false && won.some((r) => r.name !== 'CHERRY' && r.name !== 'CHERRY_MID') && !won.some((r) => r.name === 'CHANCE')) {
+  const lines = won.filter((r) => r.name !== 'CHERRY').flatMap((r) => r.lines);
+  if (lines.length && res.showLines !== false && !won.some((r) => r.name === 'CHANCE')) {
     reels.lines = { lines, t0: now(), color: res.replay ? 'rgba(80,170,255,0.9)' : 'rgba(255,70,70,0.9)' };
   }
   if (g.art) G.artGot += res.pay + (res.replay ? 3 : 0) - 3;
   // 音
   const names = big ? [] : res.roles.map((r) => r.name);
-  if (names.includes('CHERRY') || names.includes('CHERRY_MID') || names.includes('SUIKA')) sound.play('se_rare');
+  if (names.includes('CHERRY') || names.includes('CHERRY_BIG') || names.includes('SUIKA')) sound.play('se_rare');
   if (names.includes('CHANCE')) sound.play('se_rare', { rate: 0.85 });
   if (res.replay) sound.play('se_replay');
   else if (res.pay) payCount(res.pay);
@@ -696,7 +697,7 @@ function openHelp() {
   const img = (k) => `<img class="sym" src="${im[k]}" alt="${SYMBOL_NAMES[k]}">`;
   const grid = (stops) => `<div class="rmgrid">${[-1, 0, 1].map((d) => [0, 1, 2].map((r) => { const k = STRIPS[r][(stops[r] + d + N) % N]; return `<img class="${d === 0 ? 'mid' : ''}" src="${im[k]}" alt="${SYMBOL_NAMES[k]}">`; }).join('')).join('')}</div>`;
   const rmRow = (name, title, text) => { const st = exampleStops(name); return st ? `<tr><td>${grid(st)}</td><td><b>${title}</b><br>${text}</td></tr>` : ''; };
-  const rows = STRIPS[0].map((_, i) => `<div>${i + 1}</div>${[0, 1, 2].map((r) => `<img src="${im[STRIPS[r][i]]}" alt="${SYMBOL_NAMES[STRIPS[r][i]]}">`).join('')}`).join('');
+  const rows = STRIPS[0].map((_, i) => `<div>${stripNo(i)}</div>${[0, 1, 2].map((r) => `<img src="${im[STRIPS[r][i]]}" alt="${SYMBOL_NAMES[STRIPS[r][i]]}">`).join('')}`).join('');
   const s = actualSetting();
   const html = `
     <h3>BIG ビタ押しモード</h3>
@@ -714,32 +715,35 @@ function openHelp() {
       <tr><td>${img('B')}${img('B')}${img('B')}</td><td>REGULAR BONUS（${REG_MAX}枚を超えるまで）</td></tr>
       <tr><td>${img('L')}${img('L')}${img('L')}</td><td>${PAY.NORMAL.BELL}枚（ボーナス中 ${PAY.BIG.BELL}／${PAY.REG.BELL}枚）</td></tr>
       <tr><td>${img('S')}${img('S')}${img('S')}</td><td>${PAY.NORMAL.SUIKA}枚</td></tr>
-      <tr><td>${img('C')} 左リール</td><td>${PAY.NORMAL.CHERRY}枚（中段チェリーは BIG 確定）</td></tr>
+      <tr><td>${img('C')} 左リール上段</td><td>${PAY.NORMAL.CHERRY}枚</td></tr>
+      <tr><td>${img('C')}${img('C')}${img('C')}</td><td>${PAY.NORMAL.CHERRY_BIG}枚・BIG 確定（チェリー揃い）</td></tr>
       <tr><td>${img('P')}${img('P')}${img('P')}</td><td>リプレイ（次のゲームはメダル不要）</td></tr>
-      <tr><td>${img('S')}${img('S')}${img('L')}</td><td>チャンス目（RUSH のチャンス）</td></tr>
+      <tr><td>${ROLES.CHANCE.pat.map(img).join('')}</td><td>チャンス目（RUSH のチャンス）</td></tr>
     </table>
     <h3>遊び方</h3>
     <p>① MAX BET（またはレバーで自動ベット）→ ② レバー → ③ 停止ボタンを3つ。リールは押した位置から最大4コマすべって止まります。</p>
-    <p><b>小役は 7 狙い</b>：全リール <b>7 を中段〜枠上</b>（中段・上段・上段の 1 コマ上）に狙って押すと、チェリー・スイカ・チャンス目を取りこぼしません。左リールは 7 のすぐ下にチェリー、3 コマ上にスイカがあります。適当打ちだとチェリーは約 4 割、スイカは約 8 割こぼします。リプレイとベルはどこを押してもそろいます（押し順ベルは正解の押し順のときだけ）。</p>
+    <p><b>小役は 7 狙い</b>：全リール <b>赤7 を中段〜枠上</b>（中段・上段・上段の 1 コマ上）に狙って押すと、チェリー・スイカ・チャンス目を取りこぼしません。左リールは 7 のすぐ上にスイカ、3 コマ上にチェリーがあります。適当打ちだとチェリーもスイカも約半分こぼします。</p>
+    <p>リプレイとベルは、<b>左リールを最後に止めなければ</b>どこを押してもそろいます（押し順ベルは正解の押し順のときだけ）。左リールを最後に止める押し順（中→右→左・右→中→左）だと、ときどきこぼします。</p>
     <h3>告知とリーチ目</h3>
-    <p><b>COMET ランプ</b>（リールの左）が光ったらボーナス確定。7 か BAR を狙ってそろえましょう。ボーナスは揃えるまで持ち越します。告知はレバーオン時・第3停止・次ゲームのどれか。⚙ で<b>リーチ目モード</b>にするとランプはすぐには光らない（成立から ${RM_LATE}G 後）ので、出目で見抜きます。</p>
+    <p><b>COMET ランプ</b>（リールの左）が光ったらボーナス確定。赤7 か BAR を狙ってそろえましょう。ボーナスは揃えるまで持ち越します。告知はレバーオン時・第3停止・次ゲームのどれか。⚙ で<b>リーチ目モード</b>にするとランプはすぐには光らない（成立から ${RM_LATE}G 後）ので、出目で見抜きます。</p>
     <p><b>リーチ目</b>：次の形はボーナス成立中にしか止まりません。成立していなければ、停止制御がかならず避けます。小役と一緒に出てもボーナス確定です。上段・下段・斜めの 7 テンパイハズレはふつうに出るので、リーチ目ではありません。</p>
     <table class="rm">
-      ${rmRow('RM_7C', '中段 7 テンパイハズレ', '中・右リールの中段に 7 が並んで、左がハズレ（左の 7 が中段に止まるとチェリーも付きます）')}
+      ${rmRow('RM_7C', '中段 7 テンパイハズレ', '中段に赤 7 が 2 つ並んで、残り 1 つがハズレ')}
       ${rmRow('RM_BA', '中段 BAR テンパイハズレ', '中段に BAR が 2 つ並んで、残り 1 つがハズレ')}
-      ${rmRow('RM_MC', '中段彗星', `どのリールでも、彗星 ${img('M')} が中段に止まったら（RUSH 中のビタ押し成功は別）`)}
-      ${rmRow('CHERRY_MID', '中段チェリー', 'BIG 確定')}
+      ${rmRow('RM_U', '左リール中段青7', `左リールの中段に青7 ${img('U')} が止まったら（青7 は役ではないので、3 つそろうことはありません）`)}
+      ${rmRow('CHERRY_BIG', 'チェリー揃い', 'BIG 確定')}
     </table>
-    <p><b>ビタ押し</b>：BIG・REG・RUSH 中にときどき「BITA CHANCE」。光ったリールを<b>最初に</b>止め、彗星 ${img('M')} を中段にぴったり（すべりなし）止めれば成功。BIG・REG 中は RUSH +${10}G、RUSH 中は +10〜30G。</p>
+    <p><b>ビタ押し</b>：BIG・REG・RUSH 中にときどき「BITA CHANCE」。光ったリール（中か右）を<b>最初に</b>止め、彗星 ${img('M')} を中段にぴったり（すべりなし）止めれば成功で、ベルと同じ枚数が出ます（彗星は中リールに 2 つ、右リールに 1 つ）。BIG・REG 中は RUSH +${10}G、RUSH 中は +10〜30G。</p>
     <p><b>COMET RUSH</b>（ART）：1 ゲームあたり純増 約 1.2 枚。押し順ベルをナビ（数字の 1 が最初）してくれます。BIG 1 回ごとに ${10}G もらえ、レア役・ビタ押しで上乗せ。</p>
     <p>ウェイト 4.1 秒・リールの速さ・押しタイミングの補正は ⚙ で変えられます。キーボードなら Space＝レバー、J/K/L＝停止。</p>
     <h3>ボーナス確率（いま：${D.settings.setting === 'random' ? '設定 ?' : `設定 ${s}`}）</h3>
     <table><tr><th>設定</th><th class="n">BIG</th><th class="n">REG</th></tr>
       ${BIG_DEN.map((b, i) => `<tr><td>${i + 1}</td><td class="n">1/${b}</td><td class="n">1/${REG_DEN[i]}</td></tr>`).join('')}</table>
-    <p style="color:#999;font-size:12px">機械割（シミュレーション）：ビタ押し・目押しが完ぺきなら 設定1 約102% 〜 設定6 約112%。7 狙い・ビタ押し半分成功で 約99%〜106%。適当打ちでビタ押しを全部失敗すると 約90%〜97%。</p>
+    <p style="color:#999;font-size:12px">機械割（シミュレーション）：ビタ押し・目押しが完ぺきなら 設定1 約102% 〜 設定6 約113%。7 狙い・ビタ押し半分成功で 約97%〜107%。適当打ちでビタ押しを全部失敗すると 約90%〜98%。</p>
     <h3>リール配列</h3>
+    <p style="color:#999;font-size:12px">20 コマ。番号はいちばん下が 1。リールは下向きに回るので、中段には番号の大きいコマが次々に来ます（20 の次は 1）。</p>
     <div class="strip"><div></div><div>左</div><div>中</div><div>右</div>${rows}</div>
-    <p style="color:#999;font-size:12px;margin-top:16px">オリジナルのゲームです。実在の機種とは関係ありません。BGM・効果音は「おとだけ／かなでる」の作曲・効果音エンジンで作りました。</p>`;
+    <p style="color:#999;font-size:12px;margin-top:16px">名前・図柄・演出・音はオリジナルです。BGM・効果音は「おとだけ／かなでる」の作曲・効果音エンジンで作りました。</p>`;
   openSheet('遊び方', html);
 }
 

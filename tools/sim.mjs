@@ -23,19 +23,20 @@ function xorshift(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; 
 function pressBase(m, reel) {
   const g = m.game;
   const plan = m.plan(reel);
-  // ビタ押し：成功なら彗星の位置、失敗ならそれ以外
+  // ビタ押し：成功なら彗星の位置（中リールは 2 つ）、失敗ならそれ以外
   if (g.bita && reel === g.bita.reel) {
-    const target = STRIPS[reel].indexOf('M');
-    return m.rng() < bitaRate ? target : (target + 1 + Math.floor(m.rng() * (N - 1))) % N;
+    const at = (want) => STRIPS[reel].flatMap((x, i) => ((x === 'M') === want ? [i] : []));
+    const list = at(m.rng() < bitaRate);
+    return list[Math.floor(m.rng() * list.length)];
   }
-  const needAim = g.carried || ['CHERRY', 'CHERRY_MID', 'SUIKA', 'CHANCE'].includes(g.small);
+  const needAim = g.carried || ['CHERRY', 'CHERRY_BIG', 'SUIKA', 'CHANCE'].includes(g.small);
   if (player === 'aim7' && g.state === 'NORMAL' && !(g.carried && !g.small)) {
     const sevens = STRIPS[reel].flatMap((x, i) => (x === '7' ? [i] : []));
     return (sevens[Math.floor(m.rng() * sevens.length)] + Math.floor(m.rng() * 3)) % N;
   }
   const aim = needAim && (player === 'perfect' || (g.carried && !g.small));
   if (!aim) return Math.floor(m.rng() * N);
-  // 全 21 コマを試して、制御の評価がいちばん良くなる押し位置を選ぶ
+  // 全コマを試して、制御の評価がいちばん良くなる押し位置を選ぶ
   let best = 0, bestSc = null;
   for (let b = 0; b < N; b++) {
     const s = chooseStop(reel, b, g.stops, plan);
@@ -75,10 +76,11 @@ function run(setting) {
     if (g.state === 'NORMAL' && carried && !res.bonusStart) { st.carriedGames++; if (res.roles.some((r) => ROLES[r.name].rm)) st.rmShown++; }
     for (const r of res.roles) {
       if (ROLES[r.name].rm) {
-        // リーチ目：ボーナス成立中・ボーナス中・ART のビタ押し成功（狙ったリールの中段彗星）だけ
-        if (g.state !== 'NORMAL' || carried || (small === 'BITA' && res.bita.success && r.name === ['RM_ML', 'RM_MC', 'RM_MR'][res.bita.reel])) continue;
+        // リーチ目：ボーナス成立中・ボーナス中だけ
+        if (g.state !== 'NORMAL' || carried) continue;
       }
       let ok = r.name === small;
+      if (r.name === 'CHERRY' && small === 'CHERRY_BIG') ok = true;
       if (r.name === 'BELL' && small && small.startsWith('PB_') && first === g.nav.first) ok = true;
       if (r.name === 'BELL' && small === 'BITA') ok = true;
       if ((r.name === 'BIG' || r.name === 'REG') && r.name === carried && !small) ok = true;

@@ -2,36 +2,43 @@
  * コメットラッシュ：台の中身（抽選・停止制御・状態）。
  * 画面や音には触らない純粋なロジックなので、ブラウザでも Node（tools/sim.mjs）でも同じように動く。
  *
- * リール：3 本 × 21 コマ。配列は上から下へ番号が増える。リールは下向きに回るので、
- *   中段に次に来るのは「いまの番号 - 1」のコマ。押した瞬間のコマ（base）から最大 4 コマすべって止まる。
+ * リール：3 本 × 20 コマ。配列（STRIPS）の添字は上から下へ増える。リールは下向きに回るので、
+ *   中段に次に来るのは「いまの添字 - 1」のコマ。押した瞬間のコマ（base）から最大 4 コマすべって止まる。
  *   止まった位置 s の窓は 上段 s-1 / 中段 s / 下段 s+1。
+ *   画面の配列表の番号（いちばん下が 1、いちばん上が 20）は「20 - 添字」。
  * 有効ライン：3 枚掛け 5 ライン（中段・上段・下段・右下がり・右上がり）。
  */
 
-export const N = 21;
+export const N = 20;
+// 上（20 番）から下（1 番）へ
 export const STRIPS = [
-  'PLBPLSPL7CMPLLBSPL7CP', // 左：7 のすぐ下にチェリー、3 コマ上にスイカ
-  'BLPCMLPPS7LPBS7LPLCLP', // 中：7 のすぐ上にスイカ
-  '7LPCLPSLSP7LMPBLBLPSP', // 右：7 の 2 コマ上にスイカ
+  'SCLS7PSLPLUSLPCPLBSP', // 左
+  'MPLS7CPLSBCPLLUMPLLC', // 中
+  'SLPC7SLPLBSLPMCSLPUC', // 右
 ].map((s) => s.split(''));
+/** 添字 → 配列表の番号（1〜20、下から数える） */
+export const stripNo = (i) => N - i;
 
-// 図柄：7 赤7 / B BAR / L ベル / P リプレイ / S スイカ / C チェリー / M 彗星（ビタ押しの目印）
-export const SYMBOL_NAMES = { 7: '赤7', B: 'BAR', L: 'ベル', P: 'リプレイ', S: 'スイカ', C: 'チェリー', M: '彗星' };
+// 図柄：7 赤7 / U 青7 / B BAR / L ベル / P リプレイ / S スイカ / C チェリー / M 彗星（ビタ押しの目印）
+export const SYMBOL_NAMES = { 7: '赤7', U: '青7', B: 'BAR', L: 'ベル', P: 'リプレイ', S: 'スイカ', C: 'チェリー', M: '彗星' };
 
 // [左の段, 中の段, 右の段]（0 上段 / 1 中段 / 2 下段）
 export const LINES = [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]];
 const ALL_LINES = [0, 1, 2, 3, 4];
 
 // 役。pat の null はどの図柄でもよい（チェリーは左リールだけで成立）
+// この配列では、チェリーを左リール上段だけにし、BIG 確定のチェリーを「チェリー揃い」にすると、
+// 左リールを最後に止めないかぎりリプレイ・ベルがかならずそろう（tools/check.mjs で確かめている）
 export const ROLES = {
   REPLAY: { pat: ['P', 'P', 'P'], label: 'リプレイ' },
   BELL: { pat: ['L', 'L', 'L'], label: 'ベル' },
   SUIKA: { pat: ['S', 'S', 'S'], label: 'スイカ' },
-  CHERRY: { pat: ['C', null, null], lines: [1, 2, 3, 4], label: '角チェリー' },
-  CHERRY_MID: { pat: ['C', null, null], lines: [0], label: '中段チェリー' },
-  CHANCE: { pat: ['S', 'S', 'L'], label: 'チャンス目' },
+  CHERRY: { pat: ['C', null, null], lines: [1, 3], label: '上段チェリー' },
+  CHERRY_BIG: { pat: ['C', 'C', 'C'], label: 'チェリー揃い' }, // BIG 確定。左上段のチェリー（CHERRY）も一緒にそろうことがある
+  CHANCE: { pat: ['S', 'S', 'P'], label: 'チャンス目' },
   BIG: { pat: ['7', '7', '7'], label: 'BIG' },
   REG: { pat: ['B', 'B', 'B'], label: 'REG' },
+  BLUE7: { pat: ['U', 'U', 'U'], label: '青7揃い', never: true }, // 役ではない。停止制御がかならず避ける
   // リーチ目（払い出しなし・中段だけ）：ボーナス成立中にしか出ない形。成立していなければ停止制御が必ず避ける
   RM_7A: { pat: ['7', '7', null], lines: [0], rm: '7', label: '7テンパイハズレ' },
   RM_7B: { pat: ['7', null, '7'], lines: [0], rm: '7', label: '7テンパイハズレ' },
@@ -39,16 +46,13 @@ export const ROLES = {
   RM_BA: { pat: ['B', 'B', null], lines: [0], rm: 'B', label: 'BARテンパイハズレ' },
   RM_BB: { pat: ['B', null, 'B'], lines: [0], rm: 'B', label: 'BARテンパイハズレ' },
   RM_BC: { pat: [null, 'B', 'B'], lines: [0], rm: 'B', label: 'BARテンパイハズレ' },
-  RM_ML: { pat: ['M', null, null], lines: [0], rm: 'M', label: '中段彗星' },
-  RM_MC: { pat: [null, 'M', null], lines: [0], rm: 'M', label: '中段彗星' },
-  RM_MR: { pat: [null, null, 'M'], lines: [0], rm: 'M', label: '中段彗星' },
+  RM_U: { pat: ['U', null, null], lines: [0], rm: 'U', label: '左リール中段青7' }, // 左だけ（中・右はビタ押しですべらずに止まるので使わない）
 };
 const ROLE_NAMES = Object.keys(ROLES);
 export const RM_NAMES = ROLE_NAMES.filter((n) => ROLES[n].rm);
-const RM_M = ['RM_ML', 'RM_MC', 'RM_MR'];
 
 export const PAY = {
-  NORMAL: { BELL: 9, SUIKA: 6, CHERRY: 2, CHERRY_MID: 2 },
+  NORMAL: { BELL: 9, SUIKA: 6, CHERRY: 2, CHERRY_BIG: 2 },
   BIG: { BELL: 15 },
   REG: { BELL: 12 },
 };
@@ -110,7 +114,7 @@ export const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b
 
 /*
  * 先読み（袋小路に入らないため・小役を取りこぼしにくくするため）
- *  第 2 停止：最後のリールを 21 コマのどこで押されても、成立していない役（リーチ目を含む）を
+ *  第 2 停止：最後のリールを全コマのどこで押されても、成立していない役（リーチ目を含む）を
  *            そろえずに止められるか（bad）と、狙いの役がそろうか（hit）を数える
  *            狙いの役は、残りのリールも 7（REG は BAR）を狙って押されたときにそろう数（aim）を優先する
  *  第 1 停止：残り 2 本のどちらから・どこで押されても、上と同じ数え方で合計する
@@ -122,7 +126,7 @@ const lookCache = new Map();
 export const clearLookCache = () => lookCache.clear();
 
 // 狙い打ちの押し位置：その役を取るときに狙う図柄（7 か BAR）が中段・上段・枠の 1 コマ上にある瞬間
-const AIM = { BIG: '7', REG: 'B', CHERRY: '7', CHERRY_MID: '7', SUIKA: '7', CHANCE: '7' };
+const AIM = { BIG: '7', REG: 'B', CHERRY: '7', CHERRY_BIG: '7', SUIKA: '7', CHANCE: '7' };
 const isAim = (reel, b, sym) => [0, 1, 2].some((d) => STRIPS[reel][mod(b - d)] === sym);
 
 function look2(reel, s, stops, plan) {
@@ -254,13 +258,13 @@ const SMALL_ART = [['REPLAY', 29790], ['PB_L', 6200], ['PB_C', 6200], ['PB_R', 6
 // ボーナスの内訳（重複する小役の割合）
 const BIG_SPLIT = [['CHERRY', 0.12], ['SUIKA', 0.06], ['CHANCE', 0.08]];
 const REG_SPLIT = [['CHERRY', 0.18], ['SUIKA', 0.05], ['CHANCE', 0.05]];
-const MID_CHERRY_W = 24; // 中段チェリー（BIG 確定）
+const CHERRY_BIG_W = 24; // チェリー揃い（BIG 確定）
 
 function buildTable(small, setting) {
   const t = small.map(([s, w]) => ({ small: s, bonus: null, w }));
   const big = W / BIG_DEN[setting - 1], reg = W / REG_DEN[setting - 1];
-  t.push({ small: 'CHERRY_MID', bonus: 'BIG', w: MID_CHERRY_W });
-  let rest = big - MID_CHERRY_W;
+  t.push({ small: 'CHERRY_BIG', bonus: 'BIG', w: CHERRY_BIG_W });
+  let rest = big - CHERRY_BIG_W;
   for (const [s, p] of BIG_SPLIT) t.push({ small: s, bonus: 'BIG', w: big * p });
   t.push({ small: null, bonus: 'BIG', w: rest - big * BIG_SPLIT.reduce((a, [, p]) => a + p, 0) });
   for (const [s, p] of REG_SPLIT) t.push({ small: s, bonus: 'REG', w: reg * p });
@@ -322,7 +326,7 @@ export class Machine {
       g.small = e.small;
       if (e.bonus && !this.bonus) { this.bonus = e.bonus; g.newBonus = e.bonus; }
       else if (e.bonus && this.bonus) g.small = e.small; // 持ち越し中は小役だけ有効
-      if (g.small === 'CHERRY_MID' && !this.bonus) { this.bonus = 'BIG'; g.newBonus = 'BIG'; }
+      if (g.small === 'CHERRY_BIG' && !this.bonus) { this.bonus = 'BIG'; g.newBonus = 'BIG'; }
       // ART：消化・上乗せ・直撃
       if (this.inArt && !this.bonus) {
         this.art--;
@@ -343,7 +347,7 @@ export class Machine {
       g.small = e.small;
       this.bonusGames++;
     }
-    // ビタ押しは中か右リールを第 1 停止で（左はチェリーがあるので使わない）
+    // ビタ押しは中か右リールを第 1 停止で（左リールには彗星がない）
     if (g.small === 'BITA') g.bita = { reel: 1 + Math.floor(rng() * 2), success: null };
     g.carried = this.bonus;
     this.game = g;
@@ -365,13 +369,14 @@ export class Machine {
     let maxSlip = 4;
     const first = g.order.length ? g.order[0] : reel;
     const s = g.small;
-    if (s === 'REPLAY' || s === 'BELL' || s === 'SUIKA' || s === 'CHERRY' || s === 'CHERRY_MID' || s === 'CHANCE') { allowed.push(s); targets.push(s); }
+    if (s === 'REPLAY' || s === 'BELL' || s === 'SUIKA' || s === 'CHERRY' || s === 'CHANCE') { allowed.push(s); targets.push(s); }
+    else if (s === 'CHERRY_BIG') { allowed.push(s, 'CHERRY'); targets.push(s); } // 上段チェリーと重なってもよい
     else if (s && s.startsWith('PB_')) {
       if (first === g.nav.first) { allowed.push('BELL'); targets.push('BELL'); }
     } else if (s === 'BITA') {
       const b = g.bita;
       if (reel === b.reel && b.success === null && first === reel) { maxSlip = 0; allowed.push('BELL'); targets.push('BELL'); }
-      else if (b.success === true) { allowed.push('BELL'); targets.push('BELL'); }
+      else if (b.success === true) { allowed.push('BELL'); targets.push('BELL'); } // 彗星が中段だとベルはそろわない（払い出しは settle で）
       else if (b.success === false) { allowed.push('BELL'); soft.push('BELL'); } // 失敗：ベルはなるべく外す（外しきれないときだけそろう）
     }
     if (this.state !== 'NORMAL') allowed.push(...RM_NAMES); // ボーナス中は出目を問わない
@@ -381,7 +386,7 @@ export class Machine {
       if (!s) { allowed.push(this.bonus); targets.push(this.bonus); }
       else lean.push(this.bonus);
       lean.push(...RM_NAMES);
-    } else if (s === 'BITA' && g.bita.success !== false) allowed.push(RM_M[g.bita.reel]); // ART 中のビタ押し成功は中段彗星
+    }
     return { allowed, targets, lean, soft, maxSlip };
   }
 
@@ -408,14 +413,17 @@ export class Machine {
     const roles = evaluate(g.stops);
     const res = { roles, pay: 0, replay: false, bonusStart: null, bonusEnd: null, artStart: false, artEnd: false, artAdd: 0, events: g.events };
     const payTable = PAY[this.state];
+    const cherryBig = roles.some((r) => r.name === 'CHERRY_BIG');
     for (const r of roles) {
       if (r.name === 'REPLAY') res.replay = true;
+      else if (r.name === 'CHERRY' && cherryBig) continue; // チェリー揃いに入っている上段チェリーは別に払わない
       else if (payTable[r.name]) res.pay += payTable[r.name];
     }
-    // ビタ押し
+    // ビタ押し：成功はベルと同じ枚数（彗星が中段に止まるとベルはそろわないので、出目にかかわらず払う）
     if (g.bita) {
       res.bita = { reel: g.bita.reel, success: g.bita.success };
       if (g.bita.success) {
+        res.pay = Math.max(res.pay, payTable.BELL);
         const add = this.state === 'NORMAL' ? pick([[10, 0.7], [20, 0.25], [30, 0.05]], this.rng) : BITA_ART[this.state];
         this.art += add;
         res.artAdd += add;

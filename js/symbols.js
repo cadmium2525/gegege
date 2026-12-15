@@ -11,20 +11,23 @@ function path(ctx, pts, w, h) {
   ctx.closePath();
 }
 
-function seven(ctx, w, h) {
+const RED7 = { edge: '#3a0508', rim: '#ffd54a', fill: ['#ff6b6b', '#e0101e', '#8c0010'] };
+const BLUE7 = { edge: '#06173d', rim: '#e8f6ff', fill: ['#8fdcff', '#1a7fe0', '#0a2f86'] };
+
+function seven(ctx, w, h, col = RED7) {
   const pts = [[0.2, 0.13], [0.82, 0.13], [0.82, 0.29], [0.53, 0.88], [0.31, 0.88], [0.6, 0.31], [0.2, 0.31]];
   ctx.lineJoin = 'round';
   path(ctx, pts, w, h);
   ctx.lineWidth = w * 0.11;
-  ctx.strokeStyle = '#3a0508';
+  ctx.strokeStyle = col.edge;
   ctx.stroke();
   ctx.lineWidth = w * 0.06;
-  ctx.strokeStyle = '#ffd54a';
+  ctx.strokeStyle = col.rim;
   ctx.stroke();
   const g = ctx.createLinearGradient(0, h * 0.13, 0, h * 0.88);
-  g.addColorStop(0, '#ff6b6b');
-  g.addColorStop(0.45, '#e0101e');
-  g.addColorStop(1, '#8c0010');
+  g.addColorStop(0, col.fill[0]);
+  g.addColorStop(0.45, col.fill[1]);
+  g.addColorStop(1, col.fill[2]);
   ctx.fillStyle = g;
   ctx.fill();
   // つや
@@ -217,7 +220,9 @@ export function comet(ctx, w, h, glow = 0) {
   ctx.stroke();
 }
 
-const DRAW = { 7: seven, B: bar, L: bell, P: replay, S: suika, C: cherry, M: comet };
+const blueSeven = (ctx, w, h) => seven(ctx, w, h, BLUE7);
+
+const DRAW = { 7: seven, U: blueSeven, B: bar, L: bell, P: replay, S: suika, C: cherry, M: comet };
 
 /** 図柄の画像（Canvas）を作る */
 export function makeSymbols(w, h) {

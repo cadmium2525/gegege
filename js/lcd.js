@@ -272,7 +272,7 @@ export class LCD {
       ctx.shadowBlur = 0;
       ctx.font = `900 17px ${FONT}`;
       ctx.fillStyle = '#fff';
-      ctx.fillText(i.aim || '7 か BAR を狙え！', W / 2, H * 0.72);
+      ctx.fillText(i.aim || '赤7 か BAR を狙え！', W / 2, H * 0.72);
     }
     if (i.games != null && (this.mode === 'normal' || this.mode === 'zencho')) {
       ctx.textAlign = 'left';
