@@ -474,14 +474,15 @@ function openResult() {
 
 async function share(r, L, btn) {
   const url = location.href.split(/[?#]/)[0];
-  const text = `COMET RUSH ビタ押しチャレンジ\n${r.target}回成功まで ${r.games}G（${speedName(r.rpm)}・成功率 ${pct(r.ok, r.games)}）${L.newBest ? '\n自己ベスト更新！' : ''}`;
+  // URL は文章の中に入れて、text だけで渡す。url を別に渡すと、X や LINE など多くのアプリが URL だけを投稿文にしてしまう
+  const text = `COMET RUSH ビタ押しチャレンジ\n${r.target}回成功まで ${r.games}G（${speedName(r.rpm)}・成功率 ${pct(r.ok, r.games)}）${L.newBest ? '\n自己ベスト更新！' : ''}\n${url}`;
   try {
-    if (navigator.share) { await navigator.share({ title: 'COMET RUSH', text, url }); return; }
-    await navigator.clipboard.writeText(`${text}\n${url}`);
+    if (navigator.share) { await navigator.share({ text }); return; }
+    await navigator.clipboard.writeText(text);
     btn.textContent = 'コピーしました';
   } catch (e) {
     if (e && e.name === 'AbortError') return;
-    btn.insertAdjacentHTML('afterend', `<textarea readonly style="width:100%;height:84px;margin-top:6px;background:#111;color:#eee;border:1px solid #444;border-radius:8px">${text}\n${url}</textarea>`);
+    btn.insertAdjacentHTML('afterend', `<textarea readonly style="width:100%;height:84px;margin-top:6px;background:#111;color:#eee;border:1px solid #444;border-radius:8px">${text}</textarea>`);
   }
 }
 
