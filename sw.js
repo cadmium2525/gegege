@@ -1,5 +1,5 @@
 /* オフライン対応：最初に全部のファイルを保存し、以後は保存したものを使う（更新時は VERSION を上げる） */
-const VERSION = 'comet-v5';
+const VERSION = 'comet-v6';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/challenge.js', 'js/strip.js', 'js/reels.js', 'js/lcd.js', 'js/audio.js', 'js/store.js', 'js/symbols.js',

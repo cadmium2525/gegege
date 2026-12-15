@@ -3,24 +3,32 @@
 
   "bgm_big":    { "src": "src/bgm_big.json", "loop": true, "gain": 0.85, "kbps": 160, "master": -15 },
 
-  "se_lever": { "gain": 1, "sfx": { "layers": [
-    { "src": "sine", "freq": [[0, 175], [0.07, 52, "exp"]], "amp": { "a": 0.001, "h": 0.012, "d": 0.17 }, "drive": 8 },
-    { "src": "noise", "filter": { "type": "bp", "freq": 1700, "q": 1.2 }, "amp": { "a": 0.0005, "d": 0.035 }, "gain": -8 },
-    { "src": "modal", "freq": 330, "modes": [[1, 0.09, 1], [2.31, 0.05, 0.5], [3.72, 0.03, 0.3]], "amp": { "a": 0.0005, "h": 0.02, "d": 0.09 }, "gain": -5 },
-    { "at": 0.045, "src": "noise", "filter": { "type": "hp", "freq": 5200 }, "amp": { "a": 0.001, "d": 0.05 }, "gain": -18 }
-  ], "fx": [{ "type": "reverb", "size": 0.4, "decay": 0.3, "mix": 0.1 }], "normalize": -1 } },
+  "se_lever": { "gain": 0.9, "sfx": { "layers": [
+    { "src": "noise", "filter": {"type": "bp", "freq": 1500, "q": 0.9}, "amp": {"a": 0.0005, "d": 0.045}, "gain": -3, "width": 0.4 },
+    { "src": "sine", "freq": [[0,170],[0.06,55, "exp"]], "amp": {"a": 0.001, "h": 0.01, "d": 0.13}, "drive": 9, "gain": -2 },
+    { "src": "modal", "freq": 410, "modes": [[1,0.08,1],[2.43,0.05,0.6],[3.91,0.035,0.4],[6.2,0.02,0.2]], "amp": {"a": 0.0005, "h": 0.02, "d": 0.09}, "gain": -5 },
+    { "at": 0.008, "src": "modal", "freq": 2350, "modes": [[1,0.12,1],[1.53,0.08,0.5],[2.71,0.04,0.3]], "amp": {"a": 0.0005, "d": 0.14}, "gain": -19, "pan": 0.2 },
+    { "at": 0.05, "src": "noise", "filter": {"type": "hp", "freq": 5500}, "amp": {"a": 0.001, "d": 0.05}, "gain": -20 },
+    { "at": 0.02, "len": 0.42, "src": "saw", "voices": 3, "detune": 18, "width": 0.5, "freq": [[0,65],[0.32,150, "out"]], "filter": {"type": "bp", "freq": [[0,380],[0.32,1300, "out"]], "q": 1.6}, "amp": [[0,0],[0.07,0.55],[0.28,0.45],[0.42,0]], "gain": -13 },
+    { "at": 0.02, "len": 0.4, "src": "noise", "filter": {"type": "bp", "freq": [[0,700],[0.32,2800, "out"]], "q": 3}, "amp": [[0,0],[0.08,0.5],[0.4,0]], "gain": -20, "width": 0.6 }
+  ], "fx": [{"type": "transient", "attack": 3},{"type": "reverb", "size": 0.45, "decay": 0.35, "mix": 0.08}], "normalize": -1, "length": 0.5 } },
 
-  "se_stop": { "gain": 0.9, "sfx": { "layers": [
-    { "src": "sine", "freq": [[0, 640], [0.03, 390, "exp"]], "amp": { "a": 0.0005, "h": 0.004, "d": 0.06 }, "drive": 5 },
-    { "src": "noise", "filter": { "type": "bp", "freq": 2900, "q": 2 }, "amp": { "a": 0.0003, "d": 0.016 }, "gain": -6 },
-    { "src": "modal", "freq": 1180, "modes": [[1, 0.05, 1], [2.68, 0.03, 0.4]], "amp": { "a": 0.0003, "h": 0.01, "d": 0.05 }, "gain": -9 }
-  ], "fx": [{ "type": "reverb", "size": 0.3, "decay": 0.25, "mix": 0.07 }], "normalize": -1 } },
+  "se_stop": { "gain": 0.85, "sfx": { "layers": [
+    { "src": "click", "gain": -6 },
+    { "src": "noise", "filter": {"type": "bp", "freq": 3600, "q": 1.4}, "amp": {"a": 0.0003, "d": 0.014}, "gain": -5 },
+    { "src": "modal", "freq": 760, "modes": [[1,0.04,1],[2.32,0.022,0.55],[4.13,0.012,0.3]], "amp": {"a": 0.0004, "h": 0.004, "d": 0.055}, "gain": -2 },
+    { "src": "sine", "freq": [[0,260],[0.028,120, "exp"]], "amp": {"a": 0.0008, "h": 0.006, "d": 0.065}, "drive": 6, "gain": -3 },
+    { "at": 0.011, "src": "modal", "freq": 1650, "modes": [[1,0.018,1],[2.6,0.01,0.4]], "amp": {"a": 0.0003, "d": 0.025}, "gain": -12 }
+  ], "fx": [{"type": "transient", "attack": 4},{"type": "reverb", "size": 0.3, "decay": 0.22, "mix": 0.06}], "normalize": -1, "length": 0.16 } },
 
-  "se_stop3": { "gain": 0.95, "sfx": { "layers": [
-    { "src": "sine", "freq": [[0, 520], [0.04, 300, "exp"]], "amp": { "a": 0.0005, "h": 0.006, "d": 0.08 }, "drive": 6 },
-    { "src": "noise", "filter": { "type": "bp", "freq": 2300, "q": 1.8 }, "amp": { "a": 0.0003, "d": 0.02 }, "gain": -6 },
-    { "src": "modal", "freq": 900, "modes": [[1, 0.06, 1], [2.71, 0.035, 0.4]], "amp": { "a": 0.0003, "h": 0.012, "d": 0.06 }, "gain": -8 }
-  ], "fx": [{ "type": "reverb", "size": 0.35, "decay": 0.3, "mix": 0.08 }], "normalize": -1 } },
+  "se_stop3": { "gain": 0.9, "sfx": { "layers": [
+    { "src": "click", "gain": -5 },
+    { "src": "noise", "filter": {"type": "bp", "freq": 3000, "q": 1.2}, "amp": {"a": 0.0003, "d": 0.018}, "gain": -4 },
+    { "src": "modal", "freq": 600, "modes": [[1,0.05,1],[2.29,0.028,0.55],[4.07,0.015,0.3]], "amp": {"a": 0.0004, "h": 0.006, "d": 0.07}, "gain": -2 },
+    { "src": "sine", "freq": [[0,230],[0.04,85, "exp"]], "amp": {"a": 0.0008, "h": 0.01, "d": 0.11}, "drive": 8, "gain": -2 },
+    { "at": 0.012, "src": "modal", "freq": 1400, "modes": [[1,0.02,1],[2.6,0.012,0.4]], "amp": {"a": 0.0003, "d": 0.03}, "gain": -11 },
+    { "at": 0.008, "src": "noise", "hp": 5000, "amp": {"a": 0.002, "d": 0.09}, "gain": -20, "width": 1 }
+  ], "fx": [{"type": "transient", "attack": 4},{"type": "reverb", "size": 0.45, "decay": 0.35, "mix": 0.08}], "normalize": -1, "length": 0.24 } },
 
   "se_best": { "gain": 1, "sfx": { "layers": [
     { "src": "supersaw", "voices": 5, "detune": 25, "width": 1, "freq": [[0, 880], [0.12, 1760, "exp"]], "amp": { "a": 0.002, "h": 0.06, "d": 0.55 }, "filter": { "type": "lp", "freq": [[0, 2000], [0.12, 9000, "exp"]] }, "gain": -7 },
@@ -30,11 +38,22 @@
     { "src": "metal", "freq": 420, "filter": { "type": "hp", "freq": 6000 }, "amp": { "a": 0.001, "d": 0.6 }, "gain": -18 }
   ], "fx": [{ "type": "chorus", "mix": 0.4 }, { "type": "delay", "time": 0.09, "feedback": 0.3, "mix": 0.18 }, { "type": "reverb", "size": 1.2, "decay": 1.4, "mix": 0.25 }], "normalize": -1 } },
 
-  "se_bita_cut":{ "gain": 0.9, "sfx": { "preset": "jan", "punch": 0.8 } },
+  "se_bita_cut": { "gain": 0.8, "sfx": { "layers": [
+    { "src": "sine", "voices": 2, "detune": 10, "width": 0.6, "freq": [[0,660],[0.065,1975, "exp"],[0.35,1940]], "vibrato": {"rate": 9, "depth": 0.15}, "amp": {"a": 0.002, "h": 0.06, "d": 0.3}, "gain": -3 },
+    { "src": "tri", "freq": [[0,330],[0.065,988, "exp"],[0.35,970]], "vibrato": {"rate": 9, "depth": 0.15}, "amp": {"a": 0.002, "h": 0.06, "d": 0.28}, "gain": -8 },
+    { "src": "square", "freq": [[0,1320],[0.065,3950, "exp"]], "lp": 6000, "amp": {"a": 0.001, "d": 0.08}, "gain": -20 },
+    { "at": 0.06, "src": "sine", "freq": 3951, "amp": {"a": 0.002, "d": 0.22}, "gain": -15, "pan": -0.3 },
+    { "at": 0.09, "src": "sine", "freq": 5274, "amp": {"a": 0.002, "d": 0.18}, "gain": -18, "pan": 0.3 },
+    { "src": "noise", "filter": {"type": "bp", "freq": [[0,1500],[0.065,7000, "exp"]], "q": 2}, "amp": [[0,0],[0.05,0.6],[0.09,0]], "gain": -16, "width": 0.8 }
+  ], "fx": [{"type": "chorus", "mix": 0.25},{"type": "delay", "time": 0.085, "feedback": 0.2, "mix": 0.1, "pingpong": true},{"type": "reverb", "size": 0.8, "decay": 0.7, "mix": 0.14}], "normalize": -1, "length": 0.7 } },
 
-  "se_bita_ok": { "gain": 1, "sfx": { "preset": "shakin", "space": 0.4 } },
+  "se_bita_ok": { "gain": 1, "src": "src/se_bita_ok.json", "_about": "src/se_bita_ok.gen.mjs で作る（ズビビビ → シャ → ギュリュリュリュリューン）" },
 
-  "se_bita_ng": { "gain": 0.7, "sfx": { "preset": "doyon", "length": 0.6 } },
+  "se_bita_ng": { "gain": 0.55, "sfx": { "layers": [
+    { "src": "sine", "freq": [[0,587],[0.06,560],[0.28,330, "exp"]], "wobble": {"rate": 8, "depth": 0.7, "decay": 0.25}, "amp": {"a": 0.004, "h": 0.05, "d": 0.26}, "gain": -2 },
+    { "src": "tri", "freq": [[0,1174],[0.06,1120],[0.28,660, "exp"]], "wobble": {"rate": 8, "depth": 0.7, "decay": 0.25}, "lp": 2600, "amp": {"a": 0.004, "h": 0.03, "d": 0.2}, "gain": -14 },
+    { "src": "sine", "freq": [[0,294],[0.28,165, "exp"]], "amp": {"a": 0.004, "h": 0.04, "d": 0.22}, "gain": -10 }
+  ], "fx": [{"type": "reverb", "size": 0.5, "decay": 0.45, "mix": 0.1}], "normalize": -1, "length": 0.5 } },
 
   "se_clear": { "gain": 0.9, "song": {
     "name": "RUSH 突入", "bpm": 160, "sig": [4, 4], "bars": 2,

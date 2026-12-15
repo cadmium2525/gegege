@@ -216,9 +216,10 @@ function stopReel(r, ev, auto = false) {
       lcd.setResult(g.success);
       if (g.success) {
         sound.play('se_bita_ok');
-        lcd.say('SUCCESS!!', { color: '#ffe066', size: 48, dur: 1100 });
+        sound.duck(0.3, 1.7);
+        lcd.say('SUCCESS!!', { color: '#ffe066', size: 48, dur: 1500 });
         lcd.burst('#ffe066', 70);
-        reels.flash = { kind: 'rainbow', t0: now(), dur: 600 };
+        reels.flash = { kind: 'rainbow', t0: now(), dur: 1200 };
         vibrate([15, 30, 15]);
       } else if (!g.first) {
         sound.play('se_bita_ng');

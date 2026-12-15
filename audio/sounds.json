@@ -9,15 +9,15 @@
  },
  "se_lever": {
   "file": "se_lever.mp3",
-  "gain": 1
+  "gain": 0.9
  },
  "se_stop": {
   "file": "se_stop.mp3",
-  "gain": 0.9
+  "gain": 0.85
  },
  "se_stop3": {
   "file": "se_stop3.mp3",
-  "gain": 0.95
+  "gain": 0.9
  },
  "se_best": {
   "file": "se_best.mp3",
@@ -25,7 +25,7 @@
  },
  "se_bita_cut": {
   "file": "se_bita_cut.mp3",
-  "gain": 0.9
+  "gain": 0.8
  },
  "se_bita_ok": {
   "file": "se_bita_ok.mp3",
@@ -33,7 +33,7 @@
  },
  "se_bita_ng": {
   "file": "se_bita_ng.mp3",
-  "gain": 0.7
+  "gain": 0.55
  },
  "se_clear": {
   "file": "se_clear.mp3",

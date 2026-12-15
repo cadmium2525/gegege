@@ -72,6 +72,17 @@ export class Sound {
     }
   }
 
+  /** BGM を少しのあいだ下げる（大事な効果音を目立たせる）。level は下げたときの倍率、sec は下げている秒数 */
+  duck(level = 0.35, sec = 1.5) {
+    if (!this.ctx) return;
+    const g = this.bgmBus.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(this.bgmVol * level, t + 0.03);
+    g.setValueAtTime(this.bgmVol * level, t + sec);
+    g.linearRampToValueAtTime(this.bgmVol, t + sec + 0.6);
+  }
+
   /** 効果音。delay は秒 */
   play(name, { vol = 1, delay = 0, rate = 1 } = {}) {
     if (!this.ctx || !this.buf[name]) return null;
