@@ -216,7 +216,7 @@ function stopReel(r, ev, auto = false) {
       lcd.setResult(g.success);
       if (g.success) {
         sound.play('se_bita_ok');
-        sound.duck(0.3, 1.7);
+        sound.duck(0.35, 1.1);
         lcd.say('SUCCESS!!', { color: '#ffe066', size: 48, dur: 1500 });
         lcd.burst('#ffe066', 70);
         reels.flash = { kind: 'rainbow', t0: now(), dur: 1200 };
