@@ -4,9 +4,10 @@
  *  - ずれ（早い・遅い）の向き
  *  - 押し順ミス・途中で終わったゲーム・目標回数でクリア・保存からの復元
  *  - でたらめに押したときの成功率が 1/20 前後
+ *  - タイム（RTA）：最初のレバーで動き出し、最後の成功の瞬間に止まる。止めている間は進まない。保存と復元
  */
 import { N, STRIPS, mod, bitaOffset } from '../js/strip.js';
-import { Run, ROWS, MISSION_SYMS, randomMission } from '../js/challenge.js';
+import { Run, ROWS, MISSION_SYMS, randomMission, fmtTime } from '../js/challenge.js';
 
 let fail = 0;
 const ok = (cond, msg) => { if (!cond) { fail++; console.error('NG:', msg); } };
@@ -116,6 +117,67 @@ ok(missions === 30, 'ミッションは 30 通り');
   console.log(`でたらめに押したときの成功率 ${(p * 100).toFixed(2)}%（理論 ${(100 / N).toFixed(2)}%）`);
 }
 ok(typeof randomMission() === 'object', 'randomMission');
+
+// タイム（RTA）
+{
+  const hit = (run, t, success = true) => {
+    const { reel, sym, row } = run.game.mission;
+    const s = mod(STRIPS[reel].indexOf(sym) - row);
+    run.stop(reel, success ? s : mod(s + 1), t);
+    run.stop((reel + 1) % 3, 0, t + 100);
+    run.stop((reel + 2) % 3, 0, t + 200);
+    return run.settle(t + 300);
+  };
+  const run = new Run({ target: 2 });
+  ok(run.timeAt(5000) === 0 && !run.running, 'レバーを引くまで時計は止まっている');
+  run.lever(1000);
+  ok(run.running && run.timeAt(1500) === 500, '最初のレバーで動き出す');
+  hit(run, 2000, false);
+  run.lever(3000);
+  ok(run.timeAt(3000) === 2000, 'ゲームの間も進む');
+  hit(run, 4000); // 1 回目の成功（まだ止まらない）
+  ok(run.running && run.ok === 1, '途中の成功では止まらない');
+  run.pause(5000); // アプリを離れた
+  ok(run.timeAt(9000) === 4000 && !run.running, '止めている間は進まない');
+  // 保存して読み込み直す
+  const again = new Run({ snapshot: JSON.parse(JSON.stringify(run.snapshot(9000))) });
+  ok(again.timed && !again.running && again.timeAt(20000) === 4000, '保存と復元（読み込み直したら止まったまま）');
+  again.lever(20000); // 次のレバーで再開
+  ok(again.timeAt(20500) === 4500, 'レバーで再開');
+  const { reel, sym, row } = again.game.mission;
+  again.stop(reel, mod(STRIPS[reel].indexOf(sym) - row), 21234.5); // 最後の成功：この瞬間に止まる
+  ok(again.time === 5234.5 && !again.running, `最後の成功の瞬間にタイムが決まる（${again.time}）`);
+  again.resume(22000); // 戻ってきても動かない
+  ok(again.timeAt(30000) === 5234.5, 'クリア後は動かない');
+  again.stop((reel + 1) % 3, 0, 22000);
+  again.stop((reel + 2) % 3, 0, 23000);
+  const res = again.settle(24000);
+  ok(res.cleared && res.time === 5234.5 && again.time === 5234.5, '精算してもタイムは変わらない');
+  // 保存のときに、動いている時計の分も入る
+  const r2 = new Run({ target: 3 });
+  r2.lever(100);
+  const snap = r2.snapshot(2600);
+  ok(snap.elapsed === 2500 && r2.running, 'snapshot(t) は動いている分も保存（時計は止めない）');
+  // 最後の成功が決まったあとで読み込み直した
+  const r3 = new Run({ target: 1 });
+  r3.lever(0);
+  const m3 = r3.game.mission;
+  r3.stop(m3.reel, mod(STRIPS[m3.reel].indexOf(m3.sym) - m3.row), 777);
+  const r3b = new Run({ snapshot: JSON.parse(JSON.stringify(r3.snapshot(5000))) });
+  const res3 = r3b.settle();
+  ok(res3.cleared && r3b.time === 777, '最後の成功のあとに読み込み直してもタイムは残る');
+  // タイムを計っていなかったころのチャレンジ（elapsed が保存にない）
+  const old = run.snapshot();
+  delete old.elapsed; delete old.timed; delete old.time;
+  const r4 = new Run({ snapshot: JSON.parse(JSON.stringify(old)) });
+  r4.lever(0);
+  ok(!r4.timed && r4.timeAt(1000) === null && r4.snapshot(1000).timed === false, '計っていなかったチャレンジはタイムなし');
+  const r5 = new Run({ snapshot: { ...JSON.parse(JSON.stringify(old)), games: 0, ok: 0, game: null } });
+  ok(r5.timed, 'まだ 1 ゲームもしていなければ計る');
+  // 文字
+  const cases = [[0, 2, '0:00.00'], [83456, 2, '1:23.45'], [59999, 1, '0:59.9'], [3723450, 2, '1:02:03.45'], [61000, 0, '1:01'], [0.29, 2, '0:00.00'], [1009.99, 2, '0:01.00']];
+  for (const [ms, d, want] of cases) ok(fmtTime(ms, d) === want, `fmtTime(${ms}, ${d}) = ${fmtTime(ms, d)}（${want}）`);
+}
 
 if (fail) { console.error(`${fail} 件 NG`); process.exit(1); }
 console.log('すべて OK');

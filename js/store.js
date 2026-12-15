@@ -20,7 +20,8 @@ export function defaults() {
   return {
     settings: { bgmVol: 0.7, seVol: 0.9, lag: 20, dimOthers: true, autoStop: false, silentPlay: false, haptics: true, target: 20, rpm: 80 },
     run: null, // いまのチャレンジ（challenge.js の Run.snapshot()）
-    records: {}, // 自己ベスト：{ '20_80': [{ g, ok, miss, at }, ...] } ゲーム数の少ない順に 10 件
+    records: {}, // 自己ベスト：{ '20_80': [{ g, ok, miss, at, t, auto }, ...] } ゲーム数の少ない順に 10 件
+    times: {}, // 最速タイム：{ '20_80': [...], '20_80_auto': [...] } タイムの短い順に 10 件（自動停止を使ったものは別）
     runs: [], // クリアした記録（新しい順）
     stats: newStats(),
     reelPos: [4, 4, 4],
@@ -28,6 +29,7 @@ export function defaults() {
 }
 
 export const recordKey = (target, rpm) => `${target}_${rpm}`;
+export const timeKey = (target, rpm, auto = false) => `${target}_${rpm}${auto ? '_auto' : ''}`;
 
 export class Store {
   constructor() {

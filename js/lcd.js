@@ -3,7 +3,7 @@
  * 成功数の進み具合を下に並べる。クリアしたときはお祝いの場面。
  */
 import { FONT, makeSymbols } from './symbols.js';
-import { REEL_NAMES, ROWS, symName } from './challenge.js';
+import { REEL_NAMES, ROWS, symName, fmtTime } from './challenge.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const ease = (u) => 1 - Math.pow(1 - Math.min(1, Math.max(0, u)), 3);
@@ -18,7 +18,7 @@ export class LCD {
     this.msgs = [];
     this.meteors = [];
     this.parts = [];
-    this.info = {}; // { target, ok, games, best, speed, newBest }
+    this.info = {}; // { target, ok, games, best, bestT, speed, auto, time, newBest, first, newBestT, firstT }
     this.mission = null;
     this.missionT = 0;
     this.result = null; // { ok, t0 }
@@ -138,10 +138,11 @@ export class LCD {
     ctx.font = `800 12px ${FONT}`;
     ctx.fillStyle = 'rgba(200,220,255,0.85)';
     ctx.textAlign = 'left';
-    if (i.target) ctx.fillText(`${i.target}回チャレンジ・${i.speed || ''}`, 10, 14);
+    if (i.target) ctx.fillText(`${i.target}回チャレンジ・${i.speed || ''}${i.auto ? '・自動' : ''}`, 10, 14);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffe9a8';
-    ctx.fillText(i.best ? `ベスト ${i.best}G` : 'ベスト ―', W - 10, 14);
+    const bt = i.bestT != null ? fmtTime(i.bestT) : null;
+    ctx.fillText(i.best || bt ? `ベスト ${i.best ? `${i.best}G` : '―'}・${bt || '―'}` : 'ベスト ―', W - 10, 14);
     // 下：成功の数
     this.drawProgress(t);
     // まんなか：ミッション
@@ -157,7 +158,7 @@ export class LCD {
       ctx.font = `700 13px ${FONT}`;
       ctx.fillStyle = 'rgba(210,225,255,0.9)';
       ctx.fillText('毎ゲーム出るミッションどおりに 7 をビタ押し！', W / 2, H * 0.4 + 32);
-      ctx.fillText(`成功 ${i.target} 回までのゲーム数が少ないほど上手`, W / 2, H * 0.4 + 52);
+      ctx.fillText(`成功 ${i.target} 回までのゲーム数とタイムを競う`, W / 2, H * 0.4 + 52);
     }
   }
 
@@ -302,37 +303,45 @@ export class LCD {
   /* ---------- クリア ---------- */
 
   hudClear(t) {
-    const { ctx, W, H } = this;
+    const { ctx, W } = this;
     const i = this.info;
     const u = ease((t - this.modeT) / 400);
+    const s = 0.6 + 0.4 * u;
+    const blink = Math.floor((t - this.modeT) / 300) % 2;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.translate(W / 2, 0);
-    const s = 0.6 + 0.4 * u;
-    ctx.font = `900 ${Math.round(40 * s)}px ${FONT}`;
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = 'rgba(80,30,0,0.7)';
-    ctx.strokeText('CLEAR!!', 0, 52);
-    ctx.fillStyle = '#fff';
-    ctx.fillText('CLEAR!!', 0, 52);
-    ctx.font = `800 15px ${FONT}`;
+    const big = (text, x, y, size, color, maxW) => {
+      ctx.font = `900 ${Math.round(size * s)}px ${FONT}`;
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = 'rgba(80,30,0,0.7)';
+      ctx.strokeText(text, x, y, maxW);
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y, maxW);
+    };
+    big('CLEAR!!', W / 2, 44, 36, '#fff');
+    ctx.font = `800 14px ${FONT}`;
     ctx.fillStyle = '#fff6d0';
-    ctx.fillText(`${i.target}回成功まで`, 0, 82);
-    ctx.font = `900 ${Math.round(64 * s)}px ${FONT}`;
-    ctx.lineWidth = 8;
-    ctx.strokeText(`${i.games}G`, 0, 146);
-    ctx.fillStyle = '#ffe14d';
-    ctx.fillText(`${i.games}G`, 0, 146);
-    if (i.newBest || i.first) {
-      const blink = Math.floor((t - this.modeT) / 300) % 2;
-      ctx.font = `900 17px ${FONT}`;
-      ctx.fillStyle = blink ? '#fff' : '#ff5ea8';
-      ctx.fillText(i.newBest ? '自己ベスト更新！' : 'はじめての記録！', 0, 176);
-    } else if (i.best) {
-      ctx.font = `800 14px ${FONT}`;
-      ctx.fillStyle = '#fff6d0';
-      ctx.fillText(`ベスト ${i.best}G`, 0, 176);
+    ctx.fillText(`${i.target}回成功まで`, W / 2, 68);
+    // 左：ゲーム数、右：タイム
+    const cols = [
+      { x: W * 0.26, label: 'ゲーム数', val: `${i.games}G`, size: 52, color: '#ffe14d', nb: i.newBest, first: i.first, best: i.best ? `${i.best}G` : null },
+      { x: W * 0.74, label: 'タイム', val: i.time != null ? fmtTime(i.time) : '―', size: 36, color: '#aef3ff', nb: i.newBestT, first: i.firstT, best: i.bestT != null ? fmtTime(i.bestT) : null },
+    ];
+    for (const c of cols) {
+      ctx.font = `800 12px ${FONT}`;
+      ctx.fillStyle = 'rgba(255,246,208,0.85)';
+      ctx.fillText(c.label, c.x, 92);
+      big(c.val, c.x, 138, c.size, c.color, W * 0.46);
+      if (c.nb || c.first) {
+        ctx.font = `900 15px ${FONT}`;
+        ctx.fillStyle = blink ? '#fff' : '#ff5ea8';
+        ctx.fillText(c.nb ? 'ベスト更新！' : 'はじめての記録！', c.x, 170);
+      } else if (c.best) {
+        ctx.font = `800 13px ${FONT}`;
+        ctx.fillStyle = '#fff6d0';
+        ctx.fillText(`ベスト ${c.best}`, c.x, 170);
+      }
     }
     ctx.restore();
   }

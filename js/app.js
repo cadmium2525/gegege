@@ -3,11 +3,11 @@
  * ミッションと成功の判定は challenge.js、リール配列は strip.js、絵は reels.js / lcd.js、音は audio.js。
  */
 import { N, STRIPS, SYMBOL_NAMES, stripNo, isSeven } from './strip.js';
-import { Run, REEL_NAMES, ROWS, MISSION_SYMS, TARGETS, SPEEDS, speedName, rowName, symName, missionText, offsetText } from './challenge.js';
+import { Run, REEL_NAMES, ROWS, MISSION_SYMS, TARGETS, SPEEDS, speedName, rowName, symName, missionText, offsetText, fmtTime } from './challenge.js';
 import { Reels } from './reels.js';
 import { LCD } from './lcd.js';
 import { Sound } from './audio.js';
-import { Store, newStats, recordKey, ROW_KEYS } from './store.js';
+import { Store, newStats, recordKey, timeKey, ROW_KEYS } from './store.js';
 import { makeSymbols } from './symbols.js';
 
 const $ = (s) => document.querySelector(s);
@@ -34,23 +34,41 @@ const G = {
 
 /* ---------------- 画面サイズ ---------------- */
 
+// ホーム画面から開いた（PWA）ときは、ステータスバーやノッチの下まで画面が広がる。
+// #stage の余白（safe-area-inset）を除いた中に筐体が収まるように縮める
+let fitK = 0, fitDpr = 0;
 function fit() {
-  const cab = $('#cab');
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const st = $('#stage'), cs = getComputedStyle(st);
+  const px = (v) => parseFloat(v) || 0;
+  const vw = st.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+  const vh = st.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+  if (vw <= 0 || vh <= 0) return;
   const k = Math.min(vw / 400, vh / 820);
-  cab.style.transform = `scale(${k})`;
   const dpr = Math.min(3, (window.devicePixelRatio || 1) * k);
+  if (k === fitK && dpr === fitDpr) return;
+  fitK = k; fitDpr = dpr;
+  $('#cab').style.transform = `scale(${k})`;
   reels.resize(400, 300, dpr);
   lcd.resize(384, 196, dpr);
 }
 window.addEventListener('resize', fit);
+window.addEventListener('orientationchange', () => setTimeout(fit, 300));
+window.addEventListener('pageshow', fit);
+// 安全領域の値は、起動の少しあとで決まる端末がある（resize が来ないことも）ので、#stage の大きさの変化も見張る
+if (window.ResizeObserver) new ResizeObserver(fit).observe($('#stage'));
 fit();
+setTimeout(fit, 500);
 
 /* ---------------- 記録 ---------------- */
 
+D.times ||= {};
 const bestOf = (target, rpm) => { const l = D.records[recordKey(target, rpm)]; return l && l.length ? l[0].g : null; };
+const bestTimeOf = (target, rpm, auto = false) => { const l = D.times[timeKey(target, rpm, auto)]; return l && l.length ? l[0].t : null; };
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '-');
-const saveRun = () => { D.run = run && !run.finished ? run.snapshot() : null; store.save(); };
+const saveRun = (flush = false) => { D.run = run && !run.finished ? run.snapshot(now()) : null; store.save(flush); };
+/** このチャレンジのタイムがどちらのランキングに入るか（自動停止を一度でも使ったら「自動」） */
+const isAuto = () => !!(run && (run.auto || D.settings.autoStop));
+const autoTag = (auto) => (auto ? '・自動停止' : '');
 
 /** 1 ゲームの結果を通算のデータに足す */
 function addStats(res) {
@@ -74,7 +92,8 @@ function updatePanel() {
   $('#dOk').textContent = String(okNow);
   $('#dTarget').textContent = `/${run ? run.target : D.settings.target}`;
   const best = run ? bestOf(run.target, run.rpm) : null;
-  $('#dBest').textContent = best ? String(best) : '---';
+  const bestT = run ? bestTimeOf(run.target, run.rpm, isAuto()) : null;
+  updateTime();
   const idle = G.phase === 'idle';
   $('#bLever').classList.toggle('ready', idle);
   const t = now();
@@ -85,7 +104,16 @@ function updatePanel() {
     b.classList.toggle('on', on);
     b.classList.toggle('target', !!(g && g.success === null && g.mission.reel === r));
   });
-  if (run) Object.assign(lcd.info, { target: run.target, ok: okNow, games: run.games, best, speed: speedName(run.rpm) });
+  if (run) Object.assign(lcd.info, { target: run.target, ok: okNow, games: run.games, best, bestT, speed: speedName(run.rpm), auto: isAuto() });
+}
+
+/** パネルのタイム（毎フレーム。変わったときだけ書きかえる） */
+let timeText = '';
+function updateTime() {
+  const ms = run ? run.timeAt(now()) : 0;
+  const s = ms == null ? '--:--' : fmtTime(ms, ms >= 3600000 ? 0 : 1);
+  if (s !== timeText) { timeText = s; $('#dTime').textContent = s; }
+  $('#panel .time').classList.toggle('run', !!(run && run.running));
 }
 
 /* ---------------- チャレンジの始まりと終わり ---------------- */
@@ -100,8 +128,7 @@ function startRun(target, rpm) {
   lcd.setMode('play');
   lcd.setMission(null);
   lcd.clear();
-  lcd.info.newBest = false;
-  lcd.info.first = false;
+  Object.assign(lcd.info, { newBest: false, first: false, newBestT: false, firstT: false, time: null });
   saveRun();
   updatePanel();
   intro();
@@ -119,7 +146,7 @@ function resumeRun() {
 function intro() {
   reels.flash = { kind: 'rainbow', t0: now(), dur: 1400 };
   lcd.burst('#ffd54a', 90);
-  lcd.say('CHALLENGE START', { color: '#ffe066', sub: `${run.target}回成功まで何ゲーム？`, size: 34, dur: 2000 });
+  lcd.say('CHALLENGE START', { color: '#ffe066', sub: `${run.target}回成功まで 何G・何秒？`, size: 34, dur: 2000 });
   sound.bgm(null, { fade: 0.1 });
   sound.play('se_fanfare_big');
   const len = (sound.buf.se_fanfare_big?.buf.duration || 2) * 0.9;
@@ -130,24 +157,39 @@ function intro() {
 /** 目標回数に届いた（quiet：読み込み直したときの後始末。記録だけ残して演出はしない） */
 function clearRun(quiet = false) {
   G.phase = 'clear';
+  const at = Date.now();
+  const t = run.time; // タイムを計っていなかったチャレンジは null
+  const auto = !!run.auto;
+  const entry = { g: run.games, ok: run.ok, miss: run.miss, at, t, auto };
+  /** ランキングに入れる：{ rank（10 位まで）, prev（これまでの 1 位）, newBest, first } */
+  const rankIn = (list, val, cmp) => {
+    const prev = list.length ? val(list[0]) : null;
+    const e = { ...entry };
+    list.push(e);
+    list.sort((a, b) => cmp(a, b) || a.at - b.at);
+    const rank = list.indexOf(e) + 1;
+    if (list.length > 10) list.length = 10;
+    return { rank: rank <= 10 ? rank : null, prev, newBest: rank === 1 && prev != null && val(e) < prev, first: prev == null };
+  };
   const key = recordKey(run.target, run.rpm);
-  const list = (D.records[key] ||= []);
-  const prevBest = list.length ? list[0].g : null;
-  const entry = { g: run.games, ok: run.ok, miss: run.miss, at: Date.now() };
-  list.push(entry);
-  list.sort((a, b) => a.g - b.g || a.at - b.at);
-  const rank = list.indexOf(entry) + 1;
-  if (list.length > 10) list.length = 10;
-  const newBest = rank === 1 && prevBest != null && run.games < prevBest;
+  const G1 = rankIn((D.records[key] ||= []), (e) => e.g, (a, b) => a.g - b.g);
+  const tkey = timeKey(run.target, run.rpm, auto);
+  const T1 = t != null ? rankIn((D.times[tkey] ||= []), (e) => e.t, (a, b) => a.t - b.t) : null;
   D.stats.clears++;
-  D.runs.unshift({ target: run.target, rpm: run.rpm, g: run.games, ok: run.ok, miss: run.miss, at: entry.at });
+  D.runs.unshift({ target: run.target, rpm: run.rpm, g: run.games, ok: run.ok, miss: run.miss, at, t, auto });
   if (D.runs.length > 50) D.runs.length = 50;
-  G.last = { run, rank: rank <= 10 ? rank : null, newBest, first: prevBest == null, prevBest, key, at: entry.at };
+  G.last = { run, key, tkey, at, g: G1, t: T1 };
   saveRun();
   store.save(true);
   if (quiet) return;
-  Object.assign(lcd.info, { games: run.games, target: run.target, newBest, first: prevBest == null, best: newBest ? prevBest : bestOf(run.target, run.rpm) });
+  const newBest = G1.newBest || !!(T1 && T1.newBest);
+  Object.assign(lcd.info, {
+    games: run.games, target: run.target, time: t,
+    newBest: G1.newBest, first: G1.first, best: G1.newBest ? G1.prev : bestOf(run.target, run.rpm),
+    newBestT: !!(T1 && T1.newBest), firstT: !!(T1 && T1.first), bestT: T1 && T1.newBest ? T1.prev : bestTimeOf(run.target, run.rpm, auto),
+  });
   lcd.setMode('clear');
+  lcd.clear(); // 「SUCCESS!!」の文字がクリアの画面に重ならないように
   lcd.burst('#ffe066', 140);
   lcd.meteor(6, '#ffe066');
   reels.flash = { kind: 'rainbow', t0: now(), dur: 2400 };
@@ -167,7 +209,7 @@ function lever() {
   if (G.phase !== 'idle' || !run || run.done) return;
   const t = now();
   clearAuto();
-  const g = run.lever();
+  const g = run.lever(t); // 時計は最初のレバーで動き出す（止めていたときは、ここで再開）
   G.game = g;
   G.stopsDone = 0;
   G.revealed = false;
@@ -192,15 +234,16 @@ function stopReel(r, ev, auto = false) {
   const t = now();
   if (!reels.isSpinning(r) || !reels.ready(r, t)) return;
   let tp = t;
+  if (!auto && ev && ev.timeStamp && Math.abs(ev.timeStamp - t) < 300) tp = ev.timeStamp;
+  const tPress = tp; // 押した時刻（タイムはここで止まる）
   if (!auto) {
-    if (ev && ev.timeStamp && Math.abs(ev.timeStamp - t) < 300) tp = ev.timeStamp;
     tp -= D.settings.lag || 0;
     tp = Math.max(tp, reels.readyAt(r) + 10);
   }
   const g = G.game;
   const decided = g.success !== null;
   const base = reels.baseAt(r, tp);
-  const s = run.stop(r, base);
+  const s = run.stop(r, base, tPress);
   const { at } = reels.stopAt(r, s, tp);
   const delay = Math.max(0, (at - t) / 1000);
   G.stopsDone++;
@@ -242,6 +285,7 @@ function stopReel(r, ev, auto = false) {
 
 /** 残りのリールを順に自動で止める（設定） */
 function autoStopRest(firstAt) {
+  run.auto = true;
   const rest = [0, 1, 2].filter((r) => reels.isSpinning(r));
   rest.forEach((r, k) => {
     const wait = Math.max(0, firstAt - now()) + AUTO_GAP * (k + 1);
@@ -251,7 +295,7 @@ function autoStopRest(firstAt) {
 function clearAuto() { G.autoTimers.forEach(clearTimeout); G.autoTimers = []; }
 
 function settle() {
-  const res = run.settle();
+  const res = run.settle(now());
   G.game = null;
   addStats(res);
   D.reelPos = reels.reels.map((r) => r.stopIdx);
@@ -295,12 +339,22 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
-document.addEventListener('visibilitychange', () => (document.hidden ? sound.suspend() : sound.resume()));
+// アプリを離れている間は時計を止める。ゲームの途中で戻ってきたらすぐ再開、そうでなければ次のレバーで再開
+function pauseClock() { if (run && run.running) { run.pause(now()); saveRun(true); } } // 閉じる直前なので、すぐ書きこむ
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { sound.suspend(); pauseClock(); }
+  else {
+    sound.resume();
+    if (run && (G.phase === 'spin' || G.phase === 'settle')) run.resume(now());
+  }
+});
+window.addEventListener('pagehide', pauseClock);
 
 /* ---------------- はじめの画面 ---------------- */
 
 function showTitle() {
   clearAuto();
+  pauseClock(); // タイトル画面の間は時計を止める
   G.phase = 'title';
   sound.bgm(null, { fade: 0.3 });
   closeSheet();
@@ -308,11 +362,16 @@ function showTitle() {
   $('#spTarget').innerHTML = TARGETS.map((n) => `<button data-v="${n}" class="${s.target === n ? 'sel' : ''}">${n}回</button>`).join('');
   $('#spSpeed').innerHTML = SPEEDS.map((p) => `<button data-v="${p.rpm}" class="${s.rpm === p.rpm ? 'sel' : ''}">${p.name}</button>`).join('');
   const best = bestOf(s.target, s.rpm);
-  $('#spBest').textContent = best ? `自己ベスト ${best}G（${s.target}回・${speedName(s.rpm)}）` : `${s.target}回・${speedName(s.rpm)}：まだ記録がありません`;
+  const bestT = bestTimeOf(s.target, s.rpm, s.autoStop);
+  const what = `${s.target}回・${speedName(s.rpm)}${autoTag(s.autoStop)}`;
+  $('#spBest').textContent = best || bestT ? `自己ベスト ${best ? `${best}G` : '-'}・最速 ${bestT != null ? fmtTime(bestT) : '-'}（${what}）` : `${what}：まだ記録がありません`;
   const cont = run && !run.finished && run.games > 0;
   $('#bContinue').classList.toggle('hidden', !cont);
   $('#spCont').classList.toggle('hidden', !cont);
-  if (cont) $('#spCont').textContent = `${run.target}回・${speedName(run.rpm)}：成功 ${run.ok}/${run.target}・${run.games}G`;
+  if (cont) {
+    const tm = run.timeAt();
+    $('#spCont').textContent = `${run.target}回・${speedName(run.rpm)}：成功 ${run.ok}/${run.target}・${run.games}G${tm != null ? `・${fmtTime(tm, 1)}` : ''}`;
+  }
   $('#bNew').textContent = cont ? '新しく始める' : 'スタート';
   $('#bNew').classList.toggle('sub', cont);
   $('#splash').classList.remove('gone');
@@ -413,8 +472,12 @@ const fmtDate = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${
 function openData() {
   const st = D.stats;
   const card = (k, v) => `<div class="card"><span>${k}</span><b>${v}</b></div>`;
-  const bestTable = `<table><tr><th>目標</th>${SPEEDS.map((p) => `<th class="n">${p.name}</th>`).join('')}</tr>
-    ${TARGETS.map((n) => `<tr><td>${n}回</td>${SPEEDS.map((p) => { const b = bestOf(n, p.rpm); return `<td class="n">${b ? `${b}G` : '-'}</td>`; }).join('')}</tr>`).join('')}</table>`;
+  const bestTable = `<table class="best"><tr><th>目標</th>${SPEEDS.map((p) => `<th class="n">${p.name}</th>`).join('')}</tr>
+    ${TARGETS.map((n) => `<tr><td>${n}回</td>${SPEEDS.map((p) => {
+      const b = bestOf(n, p.rpm), t = bestTimeOf(n, p.rpm), ta = bestTimeOf(n, p.rpm, true);
+      if (!b && t == null && ta == null) return '<td class="n">-</td>';
+      return `<td class="n">${b ? `<b>${b}G</b>` : '-'}<small>${t != null ? fmtTime(t) : '-'}</small>${ta != null ? `<small class="auto">自動 ${fmtTime(ta)}</small>` : ''}</td>`;
+    }).join('')}</tr>`).join('')}</table>`;
   const rowTable = `<table><tr><th>段</th><th class="n">成功 / 挑戦</th><th class="n">成功率</th></tr>
     ${ROWS.map((R) => { const o = st.row[R.row]; return `<tr><td>${R.name}</td><td class="n">${o.ok} / ${o.n}</td><td class="n">${pct(o.ok, o.n)}</td></tr>`; }).join('')}
     ${MISSION_SYMS.map((S) => { const o = st.sym[S.sym]; return `<tr class="sym${S.sym}"><td>${S.name}</td><td class="n">${o.ok} / ${o.n}</td><td class="n">${pct(o.ok, o.n)}</td></tr>`; }).join('')}</table>`;
@@ -424,18 +487,18 @@ function openData() {
   }).join('');
   const all = st.reel.reduce((a, o) => { a.ok += o.ok; for (const [d, v] of Object.entries(o.off)) a.off[d] = (a.off[d] || 0) + v; return a; }, { ok: 0, off: {} });
   const tip = tendency(all.off);
-  const hist = D.runs.slice(0, 30).map((h) => `<tr><td>${fmtDate(h.at)}</td><td>${h.target}回・${speedName(h.rpm)}</td><td class="n"><b>${h.g}G</b></td><td class="n">${pct(h.ok, h.g)}</td></tr>`).join('');
+  const hist = D.runs.slice(0, 30).map((h) => `<tr><td>${fmtDate(h.at)}</td><td>${h.target}回・${speedName(h.rpm)}${h.auto ? '<small>自動停止</small>' : ''}</td><td class="n"><b>${h.g}G</b><small>${h.t != null ? fmtTime(h.t) : '-'}</small></td><td class="n">${pct(h.ok, h.g)}</td></tr>`).join('');
   const html = `
     <div class="cards">
       ${card('総ゲーム数', st.games)}${card('成功率', pct(st.ok, st.games))}${card('クリア', `${st.clears}回`)}
       ${card('成功', `${st.ok}回`)}${card('押し順ミス', `${st.miss}回`)}${card('いま', run && !run.finished ? `${run.ok}/${run.target}・${run.games}G` : '-')}
     </div>
-    <h3>自己ベスト（成功までのゲーム数）</h3>${bestTable}
+    <h3>自己ベスト（上：最少ゲーム数　下：最速タイム）</h3>${bestTable}
     <h3>段・図柄ごとの成功率</h3>${rowTable}
     ${reelsHtml}
     <p style="color:#999;font-size:12px">◎＝成功。「1遅」は 1 コマ遅く押した（狙った図柄が通り過ぎた）、「1早」は 1 コマ早く押した。押し順ミスは入りません。${tip ? `<br><b style="color:#ffd98a">${tip}</b>` : ''}</p>
     <h3>クリアの履歴</h3>
-    <table class="hist"><tr><th>日時</th><th>チャレンジ</th><th class="n">ゲーム数</th><th class="n">成功率</th></tr>${hist || '<tr><td colspan="4">まだありません</td></tr>'}</table>`;
+    <table class="hist"><tr><th>日時</th><th>チャレンジ</th><th class="n">G・タイム</th><th class="n">成功率</th></tr>${hist || '<tr><td colspan="4">まだありません</td></tr>'}</table>`;
   openSheet('データ', html);
 }
 
@@ -444,25 +507,38 @@ function openResult() {
   const L = G.last;
   if (!L) return;
   const r = L.run;
-  const list = D.records[L.key] || [];
+  const t = r.time;
+  const what = `${r.target}回・${speedName(r.rpm)}`;
   const offAll = r.reel.reduce((a, o) => { for (const [d, v] of Object.entries(o.off)) a[d] = (a[d] || 0) + v; return a; }, {});
   const tip = tendency(offAll);
-  const rank = list.map((e, i) => `<tr class="${e.at === L.at ? 'me' : ''}"><td>${i + 1}位</td><td class="n">${e.g}G</td><td class="n">${pct(e.ok, e.g)}</td><td>${fmtDate(e.at)}</td></tr>`).join('');
+  const tm = (v) => (v != null ? fmtTime(v) : '-');
+  /** 自己ベスト更新・はじめて・何位 */
+  const flag = (R, fmt) => (!R ? '<div class="was">タイムなし</div>'
+    : R.newBest ? `<div class="nb">ベスト更新！</div><div class="was">これまで ${fmt(R.prev)}</div>`
+      : R.first ? '<div class="nb">はじめての記録！</div>'
+        : `<div class="was">${R.rank ? `自己ランキング ${R.rank}位` : 'ランキング外'}</div>`);
+  const me = (e) => (e.at === L.at ? 'me' : '');
+  const gRank = (D.records[L.key] || []).map((e, i) => `<tr class="${me(e)}"><td>${i + 1}位</td><td class="n"><b>${e.g}G</b></td><td class="n">${tm(e.t)}${e.auto ? '<small>自動</small>' : ''}</td><td class="n">${pct(e.ok, e.g)}</td><td>${fmtDate(e.at)}</td></tr>`).join('');
+  const tRank = (D.times[L.tkey] || []).map((e, i) => `<tr class="${me(e)}"><td>${i + 1}位</td><td class="n"><b>${tm(e.t)}</b></td><td class="n">${e.g}G</td><td class="n">${pct(e.ok, e.g)}</td><td>${fmtDate(e.at)}</td></tr>`).join('');
   const html = `
     <div class="result">
-      <div class="what">${r.target}回チャレンジ・${speedName(r.rpm)}</div>
-      <div class="big">${r.games}<small>G</small></div>
-      ${L.newBest ? `<div class="nb">自己ベスト更新！（これまで ${L.prevBest}G）</div>` : L.first ? '<div class="nb">はじめての記録！</div>' : L.rank ? `<div class="what">自己ランキング ${L.rank}位</div>` : ''}
+      <div class="what">${r.target}回チャレンジ・${speedName(r.rpm)}${autoTag(r.auto)}</div>
+      <div class="duo">
+        <div><span>ゲーム数</span><div class="big">${r.games}<small>G</small></div>${flag(L.g, (v) => `${v}G`)}</div>
+        <div><span>タイム</span><div class="big tm">${tm(t)}</div>${flag(L.t, tm)}</div>
+      </div>
     </div>
-    <div class="cards">
+    <div class="cards c4">
       <div class="card"><span>成功率</span><b>${pct(r.ok, r.games)}</b></div>
       <div class="card"><span>失敗</span><b>${r.games - r.ok - r.miss}回</b></div>
       <div class="card"><span>押し順ミス</span><b>${r.miss}回</b></div>
+      <div class="card"><span>1G あたり</span><b>${t != null ? `${(t / r.games / 1000).toFixed(2)}秒` : '-'}</b></div>
     </div>
     <h3>ずれ（このチャレンジ）</h3>${offBars(r.ok, offAll)}
     ${tip ? `<p style="color:#ffd98a;font-size:12px">${tip}</p>` : ''}
-    <h3>自己ランキング（${r.target}回・${speedName(r.rpm)}）</h3>
-    <table class="rank">${rank}</table>
+    <h3>ゲーム数ランキング（${what}）</h3>
+    <table class="rank">${gRank}</table>
+    ${L.t ? `<h3>タイムランキング（${what}${autoTag(r.auto)}）</h3><table class="rank">${tRank}</table>` : ''}
     <button class="wbtn" id="rShare">結果をシェア</button>
     <div class="btns"><button class="wbtn go" id="rAgain">もう一度</button><button class="wbtn" id="rTitle">タイトルへ</button></div>`;
   openSheet('CLEAR!!', html, (b) => {
@@ -472,17 +548,29 @@ function openResult() {
   });
 }
 
-async function share(r, L, btn) {
+/** シェアする文（結果と URL） */
+function shareText(r, L) {
   const url = location.href.split(/[?#]/)[0];
+  const nb = [L.g.newBest && '最少ゲーム数', L.t && L.t.newBest && '最速タイム'].filter(Boolean);
+  return [
+    'COMET RUSH ビタ押しチャレンジ',
+    `${r.target}回成功まで ${r.games}G${r.time != null ? `／タイム ${fmtTime(r.time)}` : ''}`,
+    `（${speedName(r.rpm)}${autoTag(r.auto)}・成功率 ${pct(r.ok, r.games)}）`,
+    ...(nb.length ? [`自己ベスト更新！（${nb.join('・')}）`] : []),
+    url,
+  ].join('\n');
+}
+
+async function share(r, L, btn) {
   // URL は文章の中に入れて、text だけで渡す。url を別に渡すと、X や LINE など多くのアプリが URL だけを投稿文にしてしまう
-  const text = `COMET RUSH ビタ押しチャレンジ\n${r.target}回成功まで ${r.games}G（${speedName(r.rpm)}・成功率 ${pct(r.ok, r.games)}）${L.newBest ? '\n自己ベスト更新！' : ''}\n${url}`;
+  const text = shareText(r, L);
   try {
     if (navigator.share) { await navigator.share({ text }); return; }
     await navigator.clipboard.writeText(text);
     btn.textContent = 'コピーしました';
   } catch (e) {
     if (e && e.name === 'AbortError') return;
-    btn.insertAdjacentHTML('afterend', `<textarea readonly style="width:100%;height:84px;margin-top:6px;background:#111;color:#eee;border:1px solid #444;border-radius:8px">${text}</textarea>`);
+    btn.insertAdjacentHTML('afterend', `<textarea readonly style="width:100%;height:96px;margin-top:6px;background:#111;color:#eee;border:1px solid #444;border-radius:8px">${text}</textarea>`);
   }
 }
 
@@ -501,7 +589,11 @@ function openHelp() {
     <h3>ルール</h3>
     <p>レバーを引くたびに、<b>ミッション</b>がランダムに 1 つ出ます。たとえば「右リールの ${img('U')} 青7 を中段に！」「中リールの ${img('7')} 赤7 を枠下に！」。</p>
     <p>光ったリールを<b>最初に</b>止めて、指定の 7 を指定の段に止めれば成功。このゲームのリールは<b>すべりません</b>（押した瞬間の位置でそのまま止まる）。1 コマでもずれたら失敗で、何コマ早かった・遅かったかが出ます。最初に別のリールを止めると<b>押し順ミス</b>で失敗です。</p>
-    <p>成功が目標の回数（10・20・50 回）に届くまでの<b>ゲーム数</b>が記録です。少ないほど上手。速さ（標準・ゆっくり・練習）ごとに自己ベストを残します。</p>
+    <p>成功が目標の回数（10・20・50 回）に届くまでの<b>ゲーム数</b>と<b>タイム</b>が記録です。どちらも少ないほど上手。速さ（標準・ゆっくり・練習）ごとに、最少ゲーム数と最速タイムの自己ベストを残します。</p>
+    <h3>タイム（RTA）</h3>
+    <p>時計は<b>最初にレバーを引いた瞬間</b>に動き出し、<b>最後の成功を決めた停止ボタンを押した瞬間</b>に止まります。下のパネルの TIME がいまのタイムです。</p>
+    <p>設定・データ・遊び方を開いている間も時計は進みます。アプリを閉じている間（ほかのアプリに切りかえたとき）とタイトル画面の間だけ止まり、次にレバーを引いたときに再開します（ゲームの途中で戻ってきたときは、すぐに再開）。</p>
+    <p>⚙ の「残りのリールを自動で止める」を一度でも使ったチャレンジのタイムは、<b>自動停止</b>の別のランキングになります。</p>
     <h3>段の名前</h3>
     <table>
       ${ROWS.map((R) => `<tr><td><b>${R.name}</b></td><td>${{ '-2': '上段のすぐ上。窓の上のふちに少しだけ見えるところ', '-1': '窓のいちばん上', 0: '窓のまんなか', 1: '窓のいちばん下', 2: '下段のすぐ下。窓の下のふちに少しだけ見えるところ' }[R.row]}</td></tr>`).join('')}
@@ -526,6 +618,7 @@ function frame() {
   reels.draw(t);
   lcd.draw(t);
   if (G.phase === 'spin') updatePanel();
+  else if (run && run.running) updateTime();
   requestAnimationFrame(frame);
 }
 

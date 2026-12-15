@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="コメット">
 <title>コメットラッシュ</title>
-<meta name="claude:search" content="スマホで遊ぶオリジナルのビタ押し練習ゲーム（パチスロ風）。毎ゲームランダムに出るミッション（赤7・青7を枠上〜枠下のどこに止めるか）どおりにリールをすべりなしで止め、決めた回数の成功までにかかったゲーム数を競う。夜空と彗星がテーマの筐体、自己ベスト・ずれの分析・結果のシェア付き。">
+<meta name="claude:search" content="スマホで遊ぶオリジナルのビタ押し練習ゲーム（パチスロ風）。毎ゲームランダムに出るミッション（赤7・青7を枠上〜枠下のどこに止めるか）どおりにリールをすべりなしで止め、決めた回数の成功までにかかったゲーム数とタイム（RTA）を競う。夜空と彗星がテーマの筐体、自己ベスト・ずれの分析・結果のシェア付き。">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -29,7 +29,7 @@
     <div id="panel">
       <div class="seg"><span>GAME</span><b id="dGame">0</b></div>
       <div class="seg ok"><span>SUCCESS</span><b id="dOk">0</b><em id="dTarget">/20</em></div>
-      <div class="seg best"><span>BEST</span><b id="dBest">---</b></div>
+      <div class="seg time"><span>TIME</span><b id="dTime">0:00.0</b></div>
     </div>
     <div id="controls">
       <button id="bLever" class="lever" aria-label="レバー"><span>LEVER</span></button>
@@ -53,7 +53,7 @@
   <div class="spIn">
     <div class="spLogo">COMET RUSH</div>
     <div class="spSub">ビタ押しチャレンジ</div>
-    <p class="spLead">毎ゲーム出るミッションどおりに 7 をビタ押し。<br>決めた回数の成功までに<b>何ゲームかかるか</b>を競います。</p>
+    <p class="spLead">毎ゲーム出るミッションどおりに 7 をビタ押し。<br>決めた回数の成功までの<b>ゲーム数</b>と<b>タイム</b>を競います。</p>
     <div class="spPick"><span>目標</span><div class="seg6" id="spTarget"></div></div>
     <div class="spPick"><span>速さ</span><div class="seg6" id="spSpeed"></div></div>
     <p class="spBest" id="spBest"></p>

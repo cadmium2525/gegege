@@ -46,7 +46,8 @@ button { font-family: inherit; touch-action: manipulation; }
 .seg b { font-family: "DSEG7", ui-monospace, "SF Mono", Menlo, monospace; font-size: 22px; line-height: 24px; color: #ff4136; text-shadow: 0 0 6px rgba(255, 50, 30, 0.8); font-weight: 900; }
 .seg em { font-style: normal; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; font-weight: 800; color: #3c8a3a; margin-left: 2px; }
 .seg.ok b { color: #7dff7a; text-shadow: 0 0 6px rgba(60, 255, 80, 0.7); }
-.seg.best b { color: #ffd54a; text-shadow: 0 0 6px rgba(255, 200, 40, 0.7); }
+.seg.time b { color: #48e1ff; text-shadow: 0 0 6px rgba(72, 225, 255, 0.7); font-variant-numeric: tabular-nums; opacity: 0.6; }
+.seg.time.run b { opacity: 1; }
 
 /* 操作 */
 #controls { height: 232px; padding: 8px 10px 14px; display: flex; gap: 10px; align-items: stretch; }
@@ -73,7 +74,7 @@ button { font-family: inherit; touch-action: manipulation; }
 .stop:active, .stop.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #08080b; }
 
 /* シート（設定・データ・遊び方） */
-#sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+#sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 40; display: flex; align-items: flex-end; justify-content: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 #sheet.hidden { display: none; }
 .sheetIn { width: min(520px, 100%); max-height: 88%; background: #15131f; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
 .sheetIn header { display: flex; align-items: center; padding: 12px 14px 8px; border-bottom: 1px solid #2a2640; }
@@ -109,9 +110,10 @@ button { font-family: inherit; touch-action: manipulation; }
 .strip img { width: 100%; max-width: 64px; height: 30px; object-fit: contain; background: #f2ead8; border-radius: 3px; }
 
 /* はじめの画面 */
-#splash { position: fixed; inset: 0; z-index: 30; background: radial-gradient(circle at 50% 35%, #2b1a5a, #07060f 70%); display: flex; align-items: center; justify-content: center; text-align: center; overflow-y: auto; }
+/* 中身が画面より高いときは上から読めるように、中央寄せは margin: auto で（align-items: center だと上がはみ出して見えなくなる） */
+#splash { position: fixed; inset: 0; z-index: 30; background: radial-gradient(circle at 50% 35%, #2b1a5a, #07060f 70%); display: flex; flex-direction: column; text-align: center; overflow-y: auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #splash.gone { display: none; }
-.spIn { padding: 20px 0; }
+.spIn { margin: auto 0; padding: 20px 0; }
 .spLogo { font-size: 44px; font-weight: 900; letter-spacing: 0.06em; color: #ffe8a8; text-shadow: 0 0 20px rgba(255, 180, 60, 0.8); }
 .spSub { color: #ffd54a; font-weight: 900; margin: 4px 0 14px; font-size: 17px; letter-spacing: 0.2em; }
 .spLead { color: #ccc; font-size: 13px; line-height: 1.7; margin: 0 20px 18px; }
@@ -139,7 +141,17 @@ button { font-family: inherit; touch-action: manipulation; }
 .result .big { font-size: 46px; font-weight: 900; color: #ffe14d; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .result .big small { font-size: 18px; color: #fff; margin-left: 2px; }
 .result .what { color: #ccc; font-weight: 700; }
-.result .nb { color: #ff5ea8; font-weight: 900; font-size: 17px; margin-top: 4px; }
+.result .nb { color: #ff5ea8; font-weight: 900; font-size: 16px; margin-top: 2px; }
+.result .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.result .duo > div { background: #0c0b14; border: 1px solid #2a2640; border-radius: 10px; padding: 6px 4px 8px; }
+.result .duo span { display: block; font-size: 11px; color: #999; font-weight: 800; }
+.result .big.tm { font-size: 34px; line-height: 46px; color: #7fe9ff; }
+.result .was { color: #aaa; font-size: 12px; font-weight: 700; }
+.cards.c4 { grid-template-columns: repeat(4, 1fr); margin-top: 8px; }
+.cards.c4 .card b { font-size: 16px; }
+#sheetBody td small { display: block; font-size: 11px; color: #8fdcff; font-weight: 700; }
+#sheetBody td small.auto { color: #b9a8ff; }
+.best td b { font-size: 14px; }
 .rank tr.me td { color: #ffe14d; font-weight: 900; }
 .btns { display: flex; gap: 8px; }
 .btns .wbtn { flex: 1; }
