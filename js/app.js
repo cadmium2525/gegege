@@ -303,8 +303,7 @@ function openRanking(target, rpm) {
       <div class="seg6" id="rkS">${SPEEDS.map((p) => `<button data-v="${p.rpm}">${p.name}</button>`).join('')}</div>
     </div>
     <div id="rkMe" class="gbox"></div>
-    <div id="rkList"></div>
-    <p class="dim">ゲーム数の少ない順。同じならタイムの短い順、それも同じなら先に登録した人が上。1 人 1 件（いちばんよい記録）。自動停止を使ったチャレンジは対象外です。</p>`;
+    <div id="rkList"></div>`;
   openSheet('グローバルランキング', html, (b) => {
     b.querySelector('#rkT').addEventListener('click', (e) => { const x = e.target.closest('button'); if (x) { rankSel.target = Number(x.dataset.v); loadRanking(); } });
     b.querySelector('#rkS').addEventListener('click', (e) => { const x = e.target.closest('button'); if (x) { rankSel.rpm = Number(x.dataset.v); loadRanking(); } });
