@@ -22,8 +22,13 @@ python3 tools/pv/build.py /tmp/pv/rec /tmp/pv/media /tmp/pv/pv.json
 # 4. 書き出し（mp4mp3 を別の場所に clone しておく）
 node ../mp4mp3/editor/tools/validate.mjs /tmp/pv/pv.json
 node ../mp4mp3/editor/tools/render.mjs /tmp/pv/pv.json /tmp/pv/media /tmp/pv/sheet.png --sheet 24   # コマ一覧で確認
-node ../mp4mp3/editor/tools/render.mjs /tmp/pv/pv.json /tmp/pv/media /tmp/pv/pv.mp4 --short 1080 --quality high
+node ../mp4mp3/editor/tools/render.mjs /tmp/pv/pv.json /tmp/pv/media /tmp/pv/pv_raw.mp4 --short 1080 --quality high
+
+# 5. X 向けに仕上げる（音声を AAC に、音量を -14 LUFS に、映像は H.264 High / yuv420p）
+bash tools/pv/finalize.sh /tmp/pv/pv_raw.mp4 /tmp/pv/cometrush_pv_x.mp4
 ```
+
+書き出す環境によっては音声が Opus のまま MP4 に入る（X は AAC が必要）ので、5 は必ず通す。
 
 `pv.json` はつなぐのアプリの「JSONを貼り付け」でも開けるので、テロップや動きはアプリで直してもよい
 （素材フォルダの play.webm / rank.webm / bgm_big.mp3 / se_*.mp3 を読み込んでおく）。

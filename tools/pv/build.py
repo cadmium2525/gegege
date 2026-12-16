@@ -45,7 +45,7 @@ def at(fr, cx, cy):
 
 FULL = frame(0.64, 0.5, 0.535)                 # 全体
 MAIN = frame(1.0, 0.35, 0.555)                 # 液晶＋リール（上に字幕の帯）
-REELS = frame(1.22, 0.43, 0.56)                # リールに寄る
+REELS = frame(1.1, 0.4, 0.57)                  # リールに寄る（液晶のミッション文は字幕の帯にかからない）
 LCDZ = frame(1.2, 0.17, 0.38)                  # 液晶に寄る
 RANKF = frame(1.0, 0.715, 0.572)               # ランキングのシート全体（画面の 0.24〜0.90）
 
@@ -170,7 +170,9 @@ for s in segs:
               speed=round(s['speed'], 5), **BASE_OV)
     if s['sel'] == 'hook':
         i = len(overlays)
-        a = dict(MAIN); z = frame(1.12, 0.36, 0.555, rotation=(-2.5 if i % 2 else 2.5))
+        # 少し大きく傾けた絵から戻す。上端は MAIN と同じ高さに留めて、字幕の帯にかからないように
+        a = dict(MAIN); top = MAIN['y'] - MAIN['w'] * HR / 2
+        z = dict(w=1.12, x=0.5, y=round(top + 1.12 * HR / 2, 4), rotation=(-1.5 if i % 2 else 1.5))
         ov.update(x=z['x'], y=z['y'], w=z['w'], rotation=z['rotation'],
                   keys=[dict(t=0, **z), dict(t=0.3, ease='out', rotation=0, **a)])
     else:
@@ -257,7 +259,7 @@ cap('10回成功するまでの', 24, 28)
 gold('ゲーム数とタイムで勝負！', 28, 32, size=0.066)
 texts.append(dict(text='▶▶ ×4', start=K(24), end=K(32), x=0.5, y=0.905, size=0.05, style='label', anim='pop'))
 # ラスト・クリア
-cap('ラスト1回…！', 32, 35.6, size=0.07)
+cap('ラスト1回…！', 32, 34.4, size=0.07)        # 寄り切る前に消す（筐体の上端とかぶらないように）
 gold('あなたの記録は？', 38, 44, y=0.085, size=0.075)
 # ランキング
 cap('全国ランキングで', 44.3, 52, y=0.075, size=0.056)
@@ -276,23 +278,24 @@ gens = [
     dict(type='stars', start=0, end=END, z='back', opacity=0.9, params=dict(count=2200, warp=0.35)),
     dict(type='stars', start=K(24), end=K(32), z='back', opacity=0.9, params=dict(count=1800, warp=2.6), anim='fade'),
     dict(type='particletext', start=K(4) - 0.6, end=K(8) + 0.25, z='top', blend='add', y=0.43,
-         params=dict(text='COMET RUSH', size=0.16, count=11000, inDur=0.95, outDur=0.45, glow=1.2),
+         params=dict(text='COMET RUSH', size=0.16, count=11000, inDur=0.95, outDur=0.4, glow=0.9),
          colors=['#ffffff', '#ffe9a8', '#ffc43d', '#ff8a3d']),
     dict(type='particletext', start=K(52) - 0.5, end=END, z='top', blend='add', y=0.37,
-         params=dict(text='COMET RUSH', size=0.16, count=11000, inDur=1.0, outDur=0, glow=1.2, mode='burst'),
+         params=dict(text='COMET RUSH', size=0.16, count=11000, inDur=1.0, outDur=0, glow=0.9, mode='burst'),
          colors=['#ffffff', '#ffe9a8', '#ffc43d', '#ff8a3d']),
     dict(type='stars', start=K(52), end=END, z='back', opacity=1, params=dict(count=2600, warp=1.4), anim='fade'),
 ]
 
 effects = [
-    dict(type='bloom', start=K(4) - 0.3, end=K(8), intensity=0.35, params=dict(threshold=0.5)),   # 光らせるのはタイトルとエンドだけ
-    dict(type='bloom', start=K(52) - 0.3, end=END, intensity=0.35, params=dict(threshold=0.5)),
+    dict(type='bloom', start=K(4) - 0.3, end=K(8), intensity=0.22, params=dict(threshold=0.72)),   # 光らせるのはタイトルとエンドだけ
+    dict(type='bloom', start=K(52) - 0.3, end=END, intensity=0.22, params=dict(threshold=0.72)),
     dict(type='grade', start=0, end=END, intensity=0.18, params=dict(preset='vivid')),
     dict(type='vignette', start=0, end=END, intensity=0.32),
     dict(type='grain', start=0, end=END, intensity=0.06),
 ]
 def fx(type, t0, t1, intensity, **params):
     e = dict(type=type, start=round(t0, 4), end=round(t1, 4), intensity=intensity)
+    if type == 'shockwave': e['on'] = 'video'      # ゆがみは映像だけ（字幕は崩さない）
     if params: e['params'] = params
     effects.append(e)
 
