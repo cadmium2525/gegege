@@ -5,6 +5,6 @@
  * 空のままなら、ランキングの画面は「準備中」になる。手順は README の「グローバルランキング」。
  */
 export const FIREBASE = {
-  apiKey: '',
-  projectId: '',
+  apiKey: 'AIzaSyArbQwFKcNOE38a5l7zj02ZtDZ_Evcm2rg',
+  projectId: 'bita-a3cad',
 };
