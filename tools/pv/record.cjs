@@ -5,10 +5,13 @@
  *   node tools/pv/record.cjs 出力フォルダ [http://localhost:8765/]
  *
  * 出力：
+ *   出力フォルダ/title/00000.jpg …  タイトル画面の登場アニメーション（寄っても粗くならないよう、ほかより細かく撮る）→ スタートを押す
  *   出力フォルダ/play/00000.jpg …   遊んでいるところ（チャレンジ開始 → ビタ押し → 失敗 → 早送り用 → クリア）
  *   出力フォルダ/rank/00000.jpg …   グローバルランキング（本物のデータを読むだけ。記録は送らない）
  *   出力フォルダ/events.json        効果音の時刻（撮った映像の中の秒）と、場面の目印
  *
+ * CSS のアニメーションは止めた時計では止まらないので、タイトル画面を撮るあいだは Web Animations API で
+ * 1 コマずつ時刻を合わせる（星空の canvas は requestAnimationFrame なので、止めた時計どおりに動く）。
  * 押すタイミングはリールの位置から計算する（ビタ押しは窓のまんなか、失敗はわざと 1 コマ早く）。
  * ミッションは見せたいものを決めて出す（早送りの部分は決まった乱数）。
  */
@@ -19,6 +22,9 @@ const path = require('path');
 const OUT = path.resolve(process.argv[2] || 'pv-out');
 const URL = process.argv[3] || 'http://localhost:8765/';
 const W = 400, H = 820, DSF = 2.7, FPS = 30; // 1080 × 2214 で撮る（PV で寄っても粗くならないように）
+const TITLE_DSF = 3.6;                         // タイトル画面は 1440 × 2952（ロゴに大きく寄るので）
+const TITLE_SEC = 3.6;                         // タイトル画面を撮る長さ（秒）
+const TAP_START = 3.0;                         // スタートを押す時刻（タイトルを撮りはじめてから・秒）
 
 const SYM = { '7': 0, U: 1 };
 const M = (reel, sym, row) => ({ reel, sym, row }); // row：-2 枠上 / -1 上段 / 0 中段 / 1 下段 / 2 枠下
@@ -27,33 +33,52 @@ const M = (reel, sym, row) => ({ reel, sym, row }); // row：-2 枠上 / -1 上�
   fs.mkdirSync(OUT, { recursive: true });
   const proxy = process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } } : {};
   const browser = await chromium.launch(proxy);
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DSF });
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => console.error('pageerror', e.message));
-  await page.clock.install({ time: new Date('2026-12-16T21:00:00+09:00') });
-  await page.goto(URL);
-  await page.waitForTimeout(1500); // 音・フォントの読み込み（本当の時間）
-  // ここで時計を止める（install だけでは本当の時間で進み続ける）。以後は runFor で進めたぶんだけ進む
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
-  await page.clock.runFor(500);
-
-  // 押した見た目（レバーのへこみ・指の波紋）と、効果音の記録
-  await page.addStyleTag({ content: `
-    .lever.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #0c0c10; }
-    .pvTap { position: fixed; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; pointer-events: none; z-index: 99;
-      border: 3px solid rgba(255,255,255,0.95); background: radial-gradient(circle, rgba(255,255,255,0.55), rgba(255,255,255,0.12) 70%); }` });
-  await page.evaluate(() => {
-    const C = window.__comet;
-    window.__ev = [];
-    const play = C.sound.play.bind(C.sound);
-    C.sound.play = (name, o = {}) => { window.__ev.push({ name, t: performance.now() + (o.delay || 0) * 1000 }); return play(name, o); };
-  });
+  let ctx = null, page = null;
 
   let vt = 0; // 進めた時間（ms）
   let take = null;
+  let cssSync = false; // CSS のアニメーションを 1 コマずつ合わせるか（タイトル画面を撮るあいだ）
   const marks = [];
   const pressed = []; // { sel, until }
   const taps = []; // { x, y, t, el }
+
+  /** ページを開いて時計を止める（解像度を変えるときは開き直す） */
+  async function open(dsf) {
+    if (ctx) await ctx.close();
+    ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: dsf });
+    page = await ctx.newPage();
+    page.on('pageerror', (e) => console.error('pageerror', e.message));
+    await page.clock.install({ time: new Date('2026-12-16T21:00:00+09:00') });
+    await page.goto(URL);
+    await page.waitForTimeout(1500); // 音・フォントの読み込み（本当の時間）
+    // ここで時計を止める（install だけでは本当の時間で進み続ける）。以後は runFor で進めたぶんだけ進む
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+    await page.clock.runFor(500);
+    vt = 0;
+
+    // 押した見た目（レバー・スタートのへこみ、指の波紋）と、効果音の記録
+    await page.addStyleTag({ content: `
+      .lever.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #0c0c10; }
+      #splash .start.pressed { transform: translateY(4px) scale(0.98); filter: brightness(1.12); }
+      .pvTap { position: fixed; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; pointer-events: none; z-index: 99;
+        border: 3px solid rgba(255,255,255,0.95); background: radial-gradient(circle, rgba(255,255,255,0.55), rgba(255,255,255,0.12) 70%); }` });
+    await page.evaluate(() => {
+      const C = window.__comet;
+      window.__ev = [];
+      const play = C.sound.play.bind(C.sound);
+      C.sound.play = (name, o = {}) => { window.__ev.push({ name, t: performance.now() + (o.delay || 0) * 1000 }); return play(name, o); };
+      // CSS のアニメーションを止めて、進めた時間（ms）どおりの時刻に置く。はじめて見つけたものはそこから数える
+      const seen = new Map();
+      window.__cssSync = (v) => {
+        for (const a of document.getAnimations()) {
+          let e = seen.get(a);
+          if (!e) { a.pause(); e = { base: a.currentTime || 0, v0: v }; seen.set(a, e); }
+          a.currentTime = e.base + (v - e.v0);
+        }
+      };
+      window.__cssRelease = () => { for (const a of seen.keys()) if (a.playState === 'paused') a.play(); seen.clear(); };
+    });
+  }
 
   /** 押した見た目を、いまの時刻に合わせる（CSS のアニメーションは止めた時計では動かないので、ここで描く） */
   async function decorate() {
@@ -76,6 +101,7 @@ const M = (reel, sym, row) => ({ reel, sym, row }); // row：-2 枠上 / -1 上�
   const frameAt = (k) => take.t0 + Math.round((k * 1000) / FPS);
   async function shot() {
     await decorate();
+    if (cssSync) await page.evaluate((v) => window.__cssSync(v), vt);
     await page.screenshot({ path: path.join(take.dir, `${String(take.n).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 94 });
     take.n++;
     if (take.n % 60 === 0) process.stdout.write(`\r${take.name} ${(take.n / FPS).toFixed(1)}s   `);
@@ -100,7 +126,9 @@ const M = (reel, sym, row) => ({ reel, sym, row }); // row：-2 枠上 / -1 上�
   async function endTake() {
     const ev = await page.evaluate((p0) => window.__ev.filter((e) => e.t >= p0).map((e) => ({ ...e, t: e.t - p0 })), take.p0);
     await page.evaluate(() => { window.__ev = []; });
-    const info = { name: take.name, frames: take.n, duration: take.n / FPS, sounds: ev.map((e) => ({ name: e.name, t: +(e.t / 1000).toFixed(4) })), marks: take.marks };
+    const dsf = await page.evaluate(() => devicePixelRatio);
+    const info = { name: take.name, frames: take.n, duration: take.n / FPS, width: Math.round(W * dsf), height: Math.round(H * dsf),
+      sounds: ev.map((e) => ({ name: e.name, t: +(e.t / 1000).toFixed(4) })), marks: take.marks };
     marks.push(info);
     process.stdout.write(`\r${take.name}: ${info.duration.toFixed(2)}s ${take.n} コマ        \n`);
     take = null;
@@ -181,7 +209,33 @@ const M = (reel, sym, row) => ({ reel, sym, row }); // row：-2 枠上 / -1 上�
 
   /* ---------------- 撮影 ---------------- */
 
-  // はじめの画面 → 10 回・標準でスタート
+  // タイトル画面：開くところ（登場アニメーション）から撮り、最後にスタートを押す（押した見た目だけ。ゲームは始めない）
+  await open(TITLE_DSF);
+  await page.evaluate(() => {
+    const C = window.__comet;
+    C.D.settings.target = 10; C.D.settings.rpm = 80;
+    window.__cssSync(0); // いま動いているもの（読み込み時の登場アニメーションなど）を止める
+    document.querySelector('#splash').classList.add('gone'); // ゲームから戻ったときと同じにして、登場アニメーションから
+  });
+  await startTake('title');
+  cssSync = true;
+  await page.evaluate((v) => { window.__comet.showTitle(); window.__cssSync(v); }, vt);
+  mark('intro');
+  await adv(TAP_START * 1000);
+  // ロゴとスタートの位置（画面の高さ・幅に対する割合。登場アニメーションが終わったあとの形）
+  const rects = await page.evaluate(() => Object.fromEntries(['.spLogo', '.spSub', '.spMenu', '#bNew'].map((q) => {
+    const r = document.querySelector(q).getBoundingClientRect();
+    return [q, { fx: (r.left + r.width / 2) / innerWidth, fy: (r.top + r.height / 2) / innerHeight, fw: r.width / innerWidth, fh: r.height / innerHeight }];
+  })));
+  await tap('#bNew');
+  mark('tapStart', { rects });
+  await adv((TITLE_SEC - TAP_START) * 1000);
+  cssSync = false;
+  await page.evaluate(() => window.__cssRelease());
+  await endTake();
+
+  // ゲーム：10 回・標準でスタート
+  await open(DSF);
   await page.evaluate(() => { const C = window.__comet; C.D.settings.target = 10; C.D.settings.rpm = 80; });
   await startTake('play');
   await adv(300);

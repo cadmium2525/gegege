@@ -9,13 +9,12 @@
 ## 手順
 
 ```sh
-# 1. 撮影（リポジトリの一番上で。ランキングは読むだけで、記録は送らない）
+# 1. 撮影（リポジトリの一番上で。タイトル画面 → ゲーム → ランキング。ランキングは読むだけで、記録は送らない）
 python3 -m http.server 8765 &
 node tools/pv/record.cjs /tmp/pv/rec
 
-# 2. つなぐで読める WebM（VP9）にする。タイトルで使う図柄（彗星・赤7・青7）も透過 PNG で書き出す
+# 2. つなぐで読める WebM（VP9）にする
 python3 tools/pv/encode.py /tmp/pv/rec /tmp/pv/media
-node tools/pv/symbols.cjs /tmp/pv/media
 
 # 3. つなぐのプロジェクト（JSON）を作る。効果音・BGM も素材フォルダへコピーされる
 python3 tools/pv/build.py /tmp/pv/rec /tmp/pv/media /tmp/pv/pv.json
@@ -32,14 +31,14 @@ bash tools/pv/finalize.sh /tmp/pv/pv_raw.mp4 /tmp/pv/cometrush_pv_x.mp4
 書き出す環境によっては音声が Opus のまま MP4 に入る（X は AAC が必要）ので、5 は必ず通す。
 
 `pv.json` はつなぐのアプリの「JSONを貼り付け」でも開けるので、テロップや動きはアプリで直してもよい
-（素材フォルダの play.webm / rank.webm / sym_*.png / bgm_big.mp3 / se_*.mp3 を読み込んでおく）。
+（素材フォルダの title.webm / play.webm / rank.webm / bgm_big.mp3 / se_*.mp3 を読み込んでおく）。
 
 ## 構成（BGM 150 BPM の拍に合わせてある）
 
 | 秒 | 場面 |
 | --- | --- |
 | 0〜1.7 | つかみ：ビタ押し成功を 4 連発（拍ごとにカット）「ビタ押し、できる？」 |
-| 1.7〜4.9 | タイトル：彗星が横切ると COMET の文字が 1 つずつ灯り、RUSH を叩きつける → ビタ押しチャレンジ・赤7/青7 |
+| 1.7〜4.9 | タイトル：ゲームのタイトル画面をそのまま撮ったもの。ロゴに寄って登場アニメーション（RUSH の着地を拍に合わせる）→ 引いて全体 → スタートを押す |
 | 4.9〜11.3 | 1〜2 ゲーム目の成功、3 ゲーム目は 1 コマ早くて失敗 |
 | 11.3〜14.5 | 早送り（4 倍）「10回成功するまでの ゲーム数とタイムで勝負！」 |
 | 14.5〜19.3 | ラスト 1 回 → CLEAR!!（BGM を止めて心音） |
