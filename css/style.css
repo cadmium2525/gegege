@@ -193,8 +193,13 @@ button { font-family: inherit; touch-action: manipulation; }
 .spLogo b { display: inline-block; font-weight: inherit; }
 .spLogo .gold b + b { margin-left: 0.035em; }
 .spLogo .bk b { color: #fff; -webkit-text-stroke: 0.15em #fff; }
-.spLogo .gold .bk b { text-shadow: 0 0.035em 0 #c77a00, 0 0.07em 0 #a35a00, 0 0.105em 0 #7f4300, 0 0.13em 0 #5a2d00, 0 0.2em 0.25em rgba(0, 0, 0, 0.6), 0 0 0.55em rgba(255, 170, 40, 0.55); }
-.spLogo .blue .bk b { text-shadow: 0 0.035em 0 #2f78e8, 0 0.07em 0 #1f5cc6, 0 0.105em 0 #15439c, 0 0.13em 0 #0b2b6e, 0 0.2em 0.25em rgba(0, 0, 0, 0.6), 0 0 0.55em rgba(70, 170, 255, 0.6); }
+/* 厚みは text-shadow（ぼかしなし）で重ねる。ぼかした影や光を、フチ付きの文字の text-shadow に入れると、
+   iPhone の Safari では文字の形にならず四角い帯になって、ロゴやサブタイトルを覆ってしまう。
+   影と光は、層全体にかける filter: drop-shadow で付ける（こちらは描いた形に沿う） */
+.spLogo .gold .bk b { text-shadow: 0 0.035em 0 #c77a00, 0 0.07em 0 #a35a00, 0 0.105em 0 #7f4300, 0 0.13em 0 #5a2d00; }
+.spLogo .blue .bk b { text-shadow: 0 0.035em 0 #2f78e8, 0 0.07em 0 #1f5cc6, 0 0.105em 0 #15439c, 0 0.13em 0 #0b2b6e; }
+.spLogo .gold .bk { filter: drop-shadow(0 0.07em 0.08em rgba(0, 0, 0, 0.6)) drop-shadow(0 0 0.28em rgba(255, 170, 40, 0.6)); }
+.spLogo .blue .bk { filter: drop-shadow(0 0.07em 0.08em rgba(0, 0, 0, 0.6)) drop-shadow(0 0 0.28em rgba(70, 170, 255, 0.65)); }
 .spLogo .fc b { color: transparent; -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0.02em rgba(80, 36, 0, 0.9); }
 /* 面：1 枚目が光沢の帯（ときどき左から右へ横切る）、2 枚目が色のグラデーション。どちらも文字の形で切り抜く */
 .spLogo .fc b { --glint: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%);
@@ -208,9 +213,9 @@ button { font-family: inherit; touch-action: manipulation; }
 
 /* サブタイトルと赤7・青7 */
 .spSub { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 0; }
-.spSub .t { font-weight: 900; font-size: clamp(17px, 5.2vw, 24px); letter-spacing: 0.16em; padding-left: 0.16em; color: transparent;
-  background: linear-gradient(180deg, #fff6c8 15%, #ffd54a 55%, #ffae00 90%); -webkit-background-clip: text; background-clip: text;
-  filter: drop-shadow(0 2px 0 #5a3000) drop-shadow(0 0 10px rgba(255, 180, 40, 0.5)); }
+/* 文字の形で切り抜いた背景（background-clip: text）に filter を重ねると、Safari では文字の面が消えるので、単色＋text-shadow にする */
+.spSub .t { font-weight: 900; font-size: clamp(17px, 5.2vw, 24px); letter-spacing: 0.16em; padding-left: 0.16em; color: #ffd24a;
+  text-shadow: 0 2px 0 #5a3000, 0 0 10px rgba(255, 180, 40, 0.5); }
 .s7 { display: block; width: 34px; height: 24px; }
 .s7 canvas { display: block; width: 100%; height: 100%; animation: spBob 2.4s ease-in-out infinite; filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.25)); }
 .s7[data-k="U"] canvas { animation-delay: -1.2s; }
