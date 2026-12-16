@@ -154,6 +154,7 @@ JSON はかなでるのアプリに「JSON を貼り付け」でそのまま読�
 - `js/reels.js` — リールの回転と描画（押した瞬間のタッチ時刻から停止位置を決める。7 の強調・枠上／枠下の表示・狙うマス）
 - `js/lcd.js` — 液晶（ミッションの図と文字・成功数・クリアの場面）
 - `js/symbols.js` — 図柄（Canvas で描いたオリジナル）
+- `js/title.js` — タイトル画面の演出（星空・流れ星・ロゴの後ろの光の筋。登場アニメーション自体は CSS）
 - `js/audio.js` — Web Audio での BGM ループと効果音
 - `js/store.js` — 端末内への保存（設定・いまのチャレンジ・自己ベスト・データ・ランキングの名前）
 - `js/ranking.js` / `js/ranking-config.js` — グローバルランキング（Firestore と匿名ログインを REST API で使う。SDK なし）
@@ -163,3 +164,4 @@ JSON はかなでるのアプリに「JSON を貼り付け」でそのまま読�
 - `tools/test.mjs` — ロジックの確かめ（30 通りのミッションの正解位置・ずれの向き・押し順ミス・読み込み直し・クリア・でたらめの成功率・タイム）：`node tools/test.mjs`
 - `tools/ranking-test.mjs` — グローバルランキングの確かめ（並び・順位・名前の変更・ルール）。エミュレーターで動かす（上）
 - `tools/audio/` — BGM・効果音の元データと書き出しスクリプト
+- `tools/pv/` — X 投稿用 PV の撮影・編集（[tools/pv/README.md](tools/pv/README.md)）

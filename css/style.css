@@ -111,12 +111,10 @@ button { font-family: inherit; touch-action: manipulation; }
 
 /* はじめの画面 */
 /* 中身が画面より高いときは上から読めるように、中央寄せは margin: auto で（align-items: center だと上がはみ出して見えなくなる） */
-#splash { position: fixed; inset: 0; z-index: 30; background: radial-gradient(circle at 50% 35%, #2b1a5a, #07060f 70%); display: flex; flex-direction: column; text-align: center; overflow-y: auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#splash { position: fixed; inset: 0; z-index: 30; background: radial-gradient(130% 80% at 50% 22%, #2c1866 0%, #140b31 45%, #05040c 82%); display: flex; flex-direction: column; text-align: center; overflow-y: auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #splash.gone { display: none; }
-.spIn { margin: auto 0; padding: 20px 0; }
-.spLogo { font-size: 44px; font-weight: 900; letter-spacing: 0.06em; color: #ffe8a8; text-shadow: 0 0 20px rgba(255, 180, 60, 0.8); }
-.spSub { color: #ffd54a; font-weight: 900; margin: 4px 0 14px; font-size: 17px; letter-spacing: 0.2em; }
-.spLead { color: #ccc; font-size: 13px; line-height: 1.7; margin: 0 20px 18px; }
+.spIn { position: relative; z-index: 1; margin: auto 0; padding: 20px 0; }
+.spLead { color: #cfc8e8; font-size: 13px; line-height: 1.7; margin: 0 12px 14px; }
 .spLead b { color: #fff; }
 .spPick { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; }
 .spPick > span { color: #aaa; font-size: 12px; font-weight: 800; width: 30px; text-align: right; }
@@ -181,3 +179,95 @@ button { font-family: inherit; touch-action: manipulation; }
 .rank.world td.nm { max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank.world tr.gap td { text-align: center; color: #666; border-bottom: none; padding: 0; }
 .spLinks { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- タイトル画面（ロゴ・登場アニメーション） ---------- */
+#spSky { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.spHero { position: relative; padding: 6px 0 4px; }
+
+/* ロゴ：後ろの層（白いフチ＋下に厚み＋光）の上に、グラデーションの面の層を重ねる */
+.spLogo { position: relative; margin: 0 auto; width: max-content; display: flex; flex-direction: column; align-items: center;
+  font-family: var(--font); font-weight: 900; line-height: 0.95; font-size: clamp(50px, min(18vw, 9.6vh), 92px); }
+.spLogo .w { position: relative; display: grid; justify-items: center; }
+.spLogo .blue { font-size: 1.22em; margin-top: -0.04em; }
+.spLogo .ly { grid-area: 1 / 1; position: relative; z-index: 1; white-space: nowrap; }
+.spLogo b { display: inline-block; font-weight: inherit; }
+.spLogo .gold b + b { margin-left: 0.035em; }
+.spLogo .bk b { color: #fff; -webkit-text-stroke: 0.15em #fff; }
+.spLogo .gold .bk b { text-shadow: 0 0.035em 0 #c77a00, 0 0.07em 0 #a35a00, 0 0.105em 0 #7f4300, 0 0.13em 0 #5a2d00, 0 0.2em 0.25em rgba(0, 0, 0, 0.6), 0 0 0.55em rgba(255, 170, 40, 0.55); }
+.spLogo .blue .bk b { text-shadow: 0 0.035em 0 #2f78e8, 0 0.07em 0 #1f5cc6, 0 0.105em 0 #15439c, 0 0.13em 0 #0b2b6e, 0 0.2em 0.25em rgba(0, 0, 0, 0.6), 0 0 0.55em rgba(70, 170, 255, 0.6); }
+.spLogo .fc b { color: transparent; -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0.02em rgba(80, 36, 0, 0.9); }
+/* 面：1 枚目が光沢の帯（ときどき左から右へ横切る）、2 枚目が色のグラデーション。どちらも文字の形で切り抜く */
+.spLogo .fc b { --glint: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%);
+  background-repeat: no-repeat; background-size: 320% 100%, 100% 100%; background-position: 100% 0, 0 0;
+  animation: spGlint 5s linear calc(1.9s + var(--i, 0) * 0.07s) infinite; }
+.spLogo .gold .fc b { background-image: var(--glint), linear-gradient(180deg, #fffbe6 10%, #ffe680 32%, #ffc21a 50%, #df8600 57%, #ffcd38 82%, #fff2a8 100%); }
+.spLogo .blue .fc b { background-image: var(--glint), linear-gradient(180deg, #ffffff 10%, #d4f3ff 32%, #5cc0ff 50%, #2a6fe6 57%, #4aa8ff 82%, #c8eeff 100%);
+  -webkit-text-stroke-color: rgba(4, 24, 80, 0.9); animation-name: spGlintW; animation-delay: 2.15s; }
+@keyframes spGlint { 0% { background-position: 100% 0, 0 0; } 3.5%, 100% { background-position: 0% 0, 0 0; } }
+@keyframes spGlintW { 0% { background-position: 100% 0, 0 0; } 9%, 100% { background-position: 0% 0, 0 0; } }
+
+/* サブタイトルと赤7・青7 */
+.spSub { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 0; }
+.spSub .t { font-weight: 900; font-size: clamp(17px, 5.2vw, 24px); letter-spacing: 0.16em; padding-left: 0.16em; color: transparent;
+  background: linear-gradient(180deg, #fff6c8 15%, #ffd54a 55%, #ffae00 90%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 2px 0 #5a3000) drop-shadow(0 0 10px rgba(255, 180, 40, 0.5)); }
+.s7 { display: block; width: 34px; height: 24px; }
+.s7 canvas { display: block; width: 100%; height: 100%; animation: spBob 2.4s ease-in-out infinite; filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.25)); }
+.s7[data-k="U"] canvas { animation-delay: -1.2s; }
+@keyframes spBob { 0%, 100% { transform: translateY(-2px) rotate(-4deg); } 50% { transform: translateY(2px) rotate(4deg); } }
+
+/* メニューのカード */
+.spMenu { width: calc(100% - 28px); max-width: 420px; margin: 18px auto 0; padding: 14px 6px 18px; border-radius: 18px;
+  background: linear-gradient(180deg, rgba(48, 30, 100, 0.5), rgba(14, 10, 32, 0.72)); border: 1px solid rgba(170, 140, 255, 0.2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.07); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.spMenu .spBest { margin: 10px 0 14px; }
+#splash .seg6 button { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); color: #ddd6f5; }
+#splash .seg6 button.sel { background: linear-gradient(180deg, #ffe680, #ffc21a); border-color: #ffd54a; color: #3a2200; box-shadow: 0 0 12px rgba(255, 200, 40, 0.45); }
+
+/* スタートボタン：つや＋光が横切る＋ゆっくり光る */
+#splash .start { position: relative; overflow: hidden; letter-spacing: 0.14em; text-shadow: 0 1px 0 rgba(120, 40, 0, 0.6);
+  background: linear-gradient(180deg, #ffd36b 0%, #ffa024 46%, #ff6a00 54%, #ff8420 100%);
+  box-shadow: 0 5px 0 #8a3600, inset 0 0 0 2px rgba(255, 225, 160, 0.35), 0 8px 22px rgba(255, 120, 0, 0.35); animation: spPulse 2.4s ease-in-out infinite; }
+#splash .start::before { content: ''; position: absolute; left: 5%; right: 5%; top: 3px; height: 44%; border-radius: 10px 10px 50% 50% / 10px 10px 14px 14px;
+  background: linear-gradient(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.06)); pointer-events: none; }
+#splash .start::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -45%; width: 28%; transform: skewX(-20deg); pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); animation: spBtnShine 3.4s ease-in-out 2.2s infinite; }
+#splash .start.sub { background: linear-gradient(#6b7be6, #34409a); box-shadow: 0 4px 0 #1d2466; animation: none; }
+#splash .start.sub::after { display: none; }
+@keyframes spPulse { 0%, 100% { box-shadow: 0 5px 0 #8a3600, inset 0 0 0 2px rgba(255, 225, 160, 0.35), 0 8px 18px rgba(255, 120, 0, 0.3); }
+  50% { box-shadow: 0 5px 0 #8a3600, inset 0 0 0 2px rgba(255, 225, 160, 0.5), 0 8px 34px rgba(255, 140, 0, 0.7); } }
+@keyframes spBtnShine { 0% { left: -45%; } 32%, 100% { left: 125%; } }
+
+/* 登場：彗星が横切る（文字の上端をかすめる）。通ったところから COMET が灯る */
+.spComet { position: absolute; left: -30%; top: 30%; width: 0; height: 0; z-index: 0; opacity: 0; pointer-events: none; }
+.spComet .hd canvas { position: absolute; left: 0; top: 0; width: 2.2em; height: 1.52em; transform-origin: 60.56% 57.04%;
+  transform: translate(-60.56%, -57.04%) rotate(-31deg); filter: drop-shadow(0 0 0.15em rgba(255, 230, 140, 0.9)); }
+.spComet .tl { position: absolute; right: 0.12em; top: 0; width: 5.5em; height: 0.07em; transform: translateY(-50%); border-radius: 0.05em;
+  background: linear-gradient(90deg, rgba(120, 180, 255, 0), rgba(170, 220, 255, 0.75) 70%, #fff); box-shadow: 0 0 0.12em rgba(150, 200, 255, 0.8); }
+.spComet .tl::before { content: ''; position: absolute; left: 10%; right: 0; top: -0.1em; bottom: -0.1em; border-radius: 0.2em; filter: blur(4px);
+  background: linear-gradient(90deg, rgba(100, 150, 255, 0), rgba(120, 170, 255, 0.45)); }
+.intro .spComet { animation: spFly 0.6s linear 0.15s both; }
+@keyframes spFly { 0% { left: -30%; opacity: 1; } 96% { opacity: 1; } 100% { left: 130%; opacity: 0; } }
+.intro .spLogo .gold b { animation: spPop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.25) calc(0.32s + var(--i) * 0.075s) both; }
+@keyframes spPop { 0% { opacity: 0; transform: scale(0.2); } 55% { opacity: 1; transform: scale(1.25); } 100% { opacity: 1; transform: scale(1); } }
+/* RUSH を叩きつける → 画面が光って、ロゴが揺れる */
+.intro .spLogo .blue b { animation: spSlam 0.36s 0.74s both; }
+@keyframes spSlam { 0% { opacity: 0; transform: scale(3) rotate(-7deg); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.4); }
+  45% { opacity: 1; transform: scale(0.92) rotate(0); animation-timing-function: ease-out; } 100% { opacity: 1; transform: scale(1); } }
+.intro .spLogo { animation: spShake 0.34s linear 0.9s both; }
+@keyframes spShake { 0%, 100% { transform: none; } 20% { transform: translate(5px, -3px); } 40% { transform: translate(-4px, 3px); } 60% { transform: translate(3px, -1px); } 80% { transform: translate(-1px, 1px); } }
+#splash::after { content: ''; position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at 50% 24%, rgba(255, 255, 255, 0.7), rgba(255, 220, 160, 0.25) 32%, transparent 60%); }
+.intro::after { animation: spFlash 0.55s ease-out 0.86s both; }
+@keyframes spFlash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+.intro .spSub { animation: spRise 0.45s ease-out 0.98s both; }
+.intro .s7 { animation: spFlip 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) 1.08s both; }
+.intro .s7[data-k="U"] { animation-delay: 1.16s; }
+@keyframes spFlip { 0% { opacity: 0; transform: rotateY(90deg) scale(0.5); } 100% { opacity: 1; transform: none; } }
+.intro .spMenu { animation: spRise 0.5s ease-out 1.12s both; }
+.intro .spLinks, .intro .spNote { animation: spRise 0.5s ease-out 1.25s both; }
+@keyframes spRise { 0% { opacity: 0; transform: translateY(14px); } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #splash *, #splash::after { animation: none !important; }
+  #splash .start::after { display: none; }
+}

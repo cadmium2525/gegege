@@ -51,16 +51,31 @@
 </div>
 
 <div id="splash">
+  <canvas id="spSky" aria-hidden="true"></canvas>
   <div class="spIn">
-    <div class="spLogo">COMET RUSH</div>
-    <div class="spSub">ビタ押しチャレンジ</div>
-    <p class="spLead">毎ゲーム出るミッションどおりに 7 をビタ押し。<br>決めた回数の成功までの<b>ゲーム数</b>と<b>タイム</b>を競います。</p>
-    <div class="spPick"><span>目標</span><div class="seg6" id="spTarget"></div></div>
-    <div class="spPick"><span>速さ</span><div class="seg6" id="spSpeed"></div></div>
-    <p class="spBest" id="spBest"></p>
-    <button id="bContinue" class="btn start hidden">つづける</button>
-    <p class="spCont hidden" id="spCont"></p>
-    <button id="bNew" class="btn start">スタート</button>
+    <div class="spHero">
+      <h1 class="spLogo" aria-label="COMET RUSH">
+        <span class="w gold" aria-hidden="true">
+          <span class="spComet"><span class="tl"></span><span class="hd"></span></span>
+          <span class="ly bk"><b style="--i:0">C</b><b style="--i:1">O</b><b style="--i:2">M</b><b style="--i:3">E</b><b style="--i:4">T</b></span>
+          <span class="ly fc"><b style="--i:0">C</b><b style="--i:1">O</b><b style="--i:2">M</b><b style="--i:3">E</b><b style="--i:4">T</b></span>
+        </span>
+        <span class="w blue" aria-hidden="true">
+          <span class="ly bk"><b>RUSH</b></span>
+          <span class="ly fc"><b>RUSH</b></span>
+        </span>
+      </h1>
+      <div class="spSub"><span class="s7" data-k="7"></span><span class="t">ビタ押しチャレンジ</span><span class="s7" data-k="U"></span></div>
+    </div>
+    <div class="spMenu">
+      <p class="spLead">毎ゲーム出るミッションどおりに 7 をビタ押し。<br>決めた回数の成功までの<b>ゲーム数</b>と<b>タイム</b>を競います。</p>
+      <div class="spPick"><span>目標</span><div class="seg6" id="spTarget"></div></div>
+      <div class="spPick"><span>速さ</span><div class="seg6" id="spSpeed"></div></div>
+      <p class="spBest" id="spBest"></p>
+      <button id="bContinue" class="btn start hidden">つづける</button>
+      <p class="spCont hidden" id="spCont"></p>
+      <button id="bNew" class="btn start">スタート</button>
+    </div>
     <div class="spLinks"><button id="bSpRank" class="link">🏆 グローバルランキング</button><button id="bSpHelp" class="link">遊び方・ルール</button></div>
     <p class="spNote">音が出ます。iPhone は消音スイッチがオンだと鳴りません（⚙ で変更できます）。<br>Safari の共有 →「ホーム画面に追加」で全画面になります。</p>
   </div>

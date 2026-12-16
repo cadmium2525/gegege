@@ -9,6 +9,7 @@ import { LCD } from './lcd.js';
 import { Sound } from './audio.js';
 import { Store, newStats, recordKey, timeKey, ROW_KEYS } from './store.js';
 import { makeSymbols } from './symbols.js';
+import { TitleScreen } from './title.js';
 import { Global, enabled as worldOn, boardKey, BOARDS, NAME_MAX, LIMIT } from './ranking.js';
 
 const $ = (s) => document.querySelector(s);
@@ -519,6 +520,14 @@ window.addEventListener('pagehide', pauseClock);
 
 /* ---------------- はじめの画面 ---------------- */
 
+const titleFx = new TitleScreen($('#splash'));
+let titleSeen = false;
+
+function hideTitle() {
+  $('#splash').classList.add('gone');
+  titleFx.hide();
+}
+
 function showTitle() {
   clearAuto();
   pauseClock(); // タイトル画面の間は時計を止める
@@ -541,7 +550,11 @@ function showTitle() {
   }
   $('#bNew').textContent = cont ? '新しく始める' : 'スタート';
   $('#bNew').classList.toggle('sub', cont);
+  // 開いたとき（最初とゲームから戻ったとき）だけ登場アニメーション。目標・速さを選び直したときはしない
+  const appear = !titleSeen || $('#splash').classList.contains('gone');
+  titleSeen = true;
   $('#splash').classList.remove('gone');
+  titleFx.show(appear);
 }
 
 $('#splash').addEventListener('click', (e) => {
@@ -553,12 +566,12 @@ $('#splash').addEventListener('click', (e) => {
 });
 $('#bContinue').addEventListener('click', () => {
   sound.unlock(D.settings.silentPlay);
-  $('#splash').classList.add('gone');
+  hideTitle();
   resumeRun();
 });
 $('#bNew').addEventListener('click', () => {
   sound.unlock(D.settings.silentPlay);
-  $('#splash').classList.add('gone');
+  hideTitle();
   startRun(D.settings.target, D.settings.rpm);
 });
 $('#bSpHelp').addEventListener('click', () => openHelp());
