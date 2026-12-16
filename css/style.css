@@ -198,6 +198,8 @@ button { font-family: inherit; touch-action: manipulation; }
    影と光は、層全体にかける filter: drop-shadow で付ける（こちらは描いた形に沿う） */
 .spLogo .gold .bk b { text-shadow: 0 0.035em 0 #c77a00, 0 0.07em 0 #a35a00, 0 0.105em 0 #7f4300, 0 0.13em 0 #5a2d00; }
 .spLogo .blue .bk b { text-shadow: 0 0.035em 0 #2f78e8, 0 0.07em 0 #1f5cc6, 0 0.105em 0 #15439c, 0 0.13em 0 #0b2b6e; }
+/* Safari は filter を描く範囲を層の箱から決めるので、はみ出すフチと厚みが切れないよう、余白を足して（同じだけ負の margin で戻す）広げておく */
+.spLogo .bk { padding: 0.2em 0.2em 0.35em; margin: -0.2em -0.2em -0.35em; }
 .spLogo .gold .bk { filter: drop-shadow(0 0.07em 0.08em rgba(0, 0, 0, 0.6)) drop-shadow(0 0 0.28em rgba(255, 170, 40, 0.6)); }
 .spLogo .blue .bk { filter: drop-shadow(0 0.07em 0.08em rgba(0, 0, 0, 0.6)) drop-shadow(0 0 0.28em rgba(70, 170, 255, 0.65)); }
 .spLogo .fc b { color: transparent; -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0.02em rgba(80, 36, 0, 0.9); }
