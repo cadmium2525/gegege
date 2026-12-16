@@ -338,7 +338,7 @@ I0 = TMK['intro']['t']
 SLAM = I0 + 0.74 + 0.36 * 0.45                 # RUSH が着地（spSlam：0.74 秒から 0.36 秒、45% で着地）
 COMET0 = I0 + 0.15                             # 彗星が飛びはじめる
 POPS = [I0 + 0.32 + i * 0.075 + 0.05 for i in range(5)]   # COMET の文字が灯る
-SUB, SEVEN = I0 + 0.98 + 0.08, I0 + 1.08 + 0.15            # サブタイトル・赤7 青7
+SUB, SEVEN = I0 + 0.98 + 0.08, I0 + 1.08 + 0.15            # サブタイトル・赤7 青7（メニューはそのあと 1.12 秒から）
 T_IN = round(SLAM - 2 * BEAT, 4)               # 2 拍目に RUSH が着地するように、ここから使う
 TAP = next(m['t'] for m in title['marks'] if m['name'] == 'tapStart')
 def tt(t): return round(TT(0) + t - T_IN, 4)   # タイトル映像の時刻 → PV の時刻
@@ -354,8 +354,8 @@ def cover(fr):
 
 LG, BT = RECT['.spLogo'], RECT['#bNew']
 RUSH_FY = LG['fy'] + 0.218 * LG['fh']           # RUSH の行のまんなか（ロゴの高さの 72% のところ）
-T_LOGO = cover(frame(1.3, LG['fy'], 0.37))
-T_LOGO2 = cover(frame(1.36, LG['fy'], 0.37))
+T_LOGO = cover(frame(1.14, LG['fy'], 0.37))
+T_LOGO2 = cover(frame(1.19, LG['fy'], 0.37))
 T_FULL = cover(frame(1.0, 0.5, 0.5))
 T_FULL2 = cover(frame(1.04, 0.5, 0.5))
 T_BTN = cover(frame(1.16, BT['fy'], 0.6))
@@ -363,9 +363,8 @@ tk = []
 def tkey(t, fr, ease='ease'): tk.append(dict(t=round(t - TT(0), 4), ease=ease, **{p: fr[p] for p in ('x', 'y', 'w')}))
 tkey(TT(0), T_LOGO)
 tkey(TT(2), T_LOGO2, 'linear')                                 # じわじわ寄って
-tkey(TT(2) + 0.07, cover(frame(1.36 * 1.06, LG['fy'], 0.37)), 'out')   # RUSH の着地でドン
+tkey(TT(2) + 0.07, cover(frame(1.19 * 1.05, LG['fy'], 0.37)), 'out')   # RUSH の着地でドン
 tkey(TT(2) + 0.5, T_LOGO2)
-tkey(tt(SUB) + 0.25, T_LOGO2, 'linear')
 tkey(TT(4.3), T_FULL)                                          # 引いて全体（メニューがせり上がる）
 tkey(TT(5.8), T_FULL2, 'linear')
 tkey(tt(TAP) - 0.05, T_BTN)                                    # スタートに寄って押す
@@ -390,7 +389,7 @@ sfx(tt(SEVEN), 'shakin', 0.3)
 sfx(tt(TAP), 'kettei', 0.45)
 
 project = dict(version=1, name='COMET RUSH PV（X 用）', width=1080, height=1920, fps=30, background='#07041a',
-               fadeOut=0.9, media=media, clips=[], overlays=overlays, texts=texts, shapes=shapes, gens=gens, effects=effects,
+               fadeOut=0.9, media=media, clips=[], overlays=overlays, texts=texts, shapes=[], gens=gens, effects=effects,
                audios=audios)
 json.dump(project, open(OUT, 'w'), ensure_ascii=False, indent=1)
 print(f'{OUT}: {END:.2f} 秒, 映像 {len(overlays)} 本, テロップ {len(texts)}, 音 {len(audios)}')
